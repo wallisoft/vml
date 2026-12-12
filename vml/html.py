@@ -1836,6 +1836,49 @@ const commands = {
   // runs the handler with "on" or "off" and how many milliseconds the state before it lasted; with "new" when a
   // light is found (anything read before was something else; how this one began follows at once); or with "error",
   // 0 and what went wrong. where: a control to show the camera's picture over, to aim by. No handler stops it.
+  // WatchSound(handler, sensitivity): listen for a sound that stands out from the room (a grunt, a clap, a call):
+  // each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went wrong.
+  // sensitivity is 1 (only a loud one) to 10 (a quiet one will do). A sound that goes on for seconds is taken to be
+  // the room (a telly turned up), not a signal. No handler stops listening. See HushSound.
+  WatchSound(handler = "", sensitivity = "5") {
+    stopHearing();
+    if (!handler) return "";
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
+      run(handler, ["error", "0", "The microphone needs the Visualised app, or a secure (https) page."]); return "";
+    }
+    const mine = hearing = { asked: [handler, sensitivity] };
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false }).then(stream => {
+      if (hearing !== mine) { stream.getTracks().forEach(t => t.stop()); return; }
+      const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(), an = ctx.createAnalyser();
+      an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+      mine.stream = stream; mine.ctx = ctx;
+      const buf = new Float32Array(an.fftSize), s = Math.min(10, Math.max(1, Number(sensitivity) || 5));
+      const ratio = 6 - s * 0.4;                       // how many times the room's own level a sound must be: 5.6 down to 2
+      const least = 0.06 - s * 0.005;                  // and never quieter than this (of 1): 0.055 down to 0.01
+      let floor = 0.01, over = 0, quiet = 1000, last = performance.now();
+      mine.timer = setInterval(() => {
+        if (hearing !== mine) return;
+        an.getFloatTimeDomainData(buf);
+        let sum = 0; for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+        const level = Math.sqrt(sum / buf.length), now = performance.now(), dt = now - last; last = now;
+        if (now < hushUntil) { over = 0; return; }     // the app is making a noise of its own: don't hear it
+        if (level > Math.max(least, floor * ratio)) {
+          over += dt;
+          if (over >= 60 && quiet >= 250) { quiet = 0; run(handler, ["sound", String(Math.min(100, Math.round(level * 300))), ""]); }
+          if (over >= 3000) { floor = level; over = 0; }           // it hasn't stopped: this is the room now
+        } else {
+          over = 0; quiet += dt;
+          floor += (level - floor) * Math.min(1, dt / 2000);        // the room's level, learnt slowly and only from quiet
+        }
+      }, 30);
+    }).catch(err => {
+      if (hearing === mine) { hearing = null; run(handler, ["error", "0", "The microphone couldn't be used: " + (err && err.message || err)]); }
+    });
+    return "";
+  },
+  // HushSound(milliseconds): WatchSound hears nothing for this long from now. Call it just before the app makes a
+  // sound of its own (Speak), so it doesn't answer itself.
+  HushSound(ms = "0") { hushUntil = Math.max(hushUntil, performance.now() + (Number(ms) || 0)); return ""; },
   WatchLight(handler = "", where = "") {
     stopWatching();
     if (!handler) return "";
@@ -1893,6 +1936,14 @@ const commands = {
 };
 const DEV = window.VisualisedDevice || null;    // there when the page is running in the Visualised app on a phone
 let heard = "", flashed = "", flashing = null, watching = null, resume = null, paired = "", watched_ = "";
+let hearing = null, hushUntil = 0;                 // WatchSound: what is listening, and until when it is deaf
+function stopHearing() {
+  const h = hearing; hearing = null;
+  if (!h) return;
+  clearInterval(h.timer);
+  if (h.stream) h.stream.getTracks().forEach(t => t.stop());
+  if (h.ctx) h.ctx.close().catch(() => {});
+}
 let asked = 0, onSms = "", onPush = "", onMessages = "", pushRelay = false, onSshDrive = "", onSshTest = "", onPhoneShare = "";
 // Visualised's own push service (OnPush with no firebase of the app's own; PushSend). The Firebase values are the
 // public ones every app carries; sending is done by tiny-web, never by the app.
@@ -1930,6 +1981,7 @@ const waitingFor = {};                              // Fetch and SmsSend handler
 window.vmlAway = () => {                                   // the app has left the screen: let go of the camera and its light
   stopFlash();
   if (watching) { const [handler] = watching.asked; stopWatching(); run(handler, ["error", "0", "Watching stopped while the app was away."]); }
+  if (hearing) { const [handler] = hearing.asked; stopHearing(); run(handler, ["error", "0", "Listening stopped while the app was away."]); }
 };
 window.vmlFromPhone = (what, a = "", b = "") => {         // the phone app answering something that takes a while
   if (what === "listen" && heard) { const h = heard; heard = ""; run(h, [a, b]); }

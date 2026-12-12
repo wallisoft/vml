@@ -591,7 +591,8 @@ def build_apk(cfg_path, cfg, build, name, m):
     slug = re.sub(r"[^A-Za-z0-9._-]+", "-", cfg.get("name") or "app").strip("-") or "app"
     apk = out / f"{slug}.apk"
     step(f"{cfg.get('name')}: the Android app, from {form}")
-    code = sh([sys.executable, "-m", "vml", "apk", form, str(apk)], cwd=root)
+    # (run from Visualised's own folder, where "python -m vml" is, so a project in a folder of its own builds too)
+    code = sh([sys.executable, "-m", "vml", "apk", str((root / form).resolve()), str(apk)], cwd=REPO)
     if code != 0:
         fail(f"the apk build ended with {code} (its output is above)")
     if apk.is_file():

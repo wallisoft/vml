@@ -4208,6 +4208,21 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             QTimer.singleShot(int(sum(steps)), lambda: self.run_script(str(handler), origin=origin))
         return ""
 
+    def cmd_WatchSound(self, handler="", sensitivity="5"):
+        """Listen through the phone's microphone for a sound that stands out from the room (a grunt, a clap, a
+        call): each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went
+        wrong, which on a computer is always, for now. sensitivity: 1 (only a loud one) to 10 (a quiet one will do).
+        A sound that goes on for seconds is taken to be the room, not a signal. No handler stops listening."""
+        if handler:
+            origin = self._script_stack[-1] if self._script_stack else None
+            QTimer.singleShot(0, lambda: self.run_script(str(handler), "error", "0", "Listening for a sound needs the phone app, for now.", origin=origin))
+        return ""
+
+    def cmd_HushSound(self, milliseconds="0"):
+        """WatchSound hears nothing for this many milliseconds from now: call it just before the app makes a sound
+        of its own (Speak), so it doesn't answer itself."""
+        return ""
+
     def cmd_WatchLight(self, handler="", where=""):
         """Watch for a light going on and off through the phone's camera: each change runs handler with "on" or
         "off" and how many milliseconds the state before lasted; or with "error", 0 and what went wrong, which on

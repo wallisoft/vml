@@ -1,6 +1,6 @@
 # Commands reference
 
-Every `Vml()` command a script can call, in Visualised 1.13.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
+Every `Vml()` command a script can call, in Visualised 1.14.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
 
 A command is called as `Vml("Name", arguments...)` and returns text (`""` when there's nothing to say). Arguments in [brackets] can be left out. A command that goes wrong is logged and returns `""`: press **F12** while the designer runs your app to see every call and what came back.
 
@@ -1078,6 +1078,12 @@ The text of the item at a row (0-based), or '' if there is none.
 
 Fill a DataGrid from JSON: an array of objects (their keys become the headings) or of arrays. columns: headings to show instead, comma-separated.
 
+### HushSound
+
+`Vml("HushSound", [milliseconds])`
+
+WatchSound hears nothing for this many milliseconds from now: call it just before the app makes a sound of its own (Speak), so it doesn't answer itself.
+
 ### ItemCount
 
 `Vml("ItemCount", name)`
@@ -1195,6 +1201,12 @@ An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a s
 `Vml("TrayMessage", [title], [text])`
 
 Show a notification from the app's tray icon.
+
+### WatchSound
+
+`Vml("WatchSound", [handler], [sensitivity])`
+
+Listen through the phone's microphone for a sound that stands out from the room (a grunt, a clap, a call): each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went wrong, which on a computer is always, for now. sensitivity: 1 (only a loud one) to 10 (a quiet one will do). A sound that goes on for seconds is taken to be the room, not a signal. No handler stops listening.
 
 ## The designer's own
 
