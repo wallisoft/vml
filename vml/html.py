@@ -1022,7 +1022,7 @@ function hmCtl() {
   hm = { on:false, mode:"dwell", speed:30, speedY:0, dwell:1100, raf:0, video:null, land:null,
     centre:{x:0.5,y:0.42}, centreScale:0, cur:{x:0.5,y:0.5}, pending:false,
     hoverEl:null, hoverStart:0, cooldownUntil:0, blinkStart:0, blinkFired:false,
-    gain(v){ return Math.max(1, 100/Math.max(5,Math.min(100, v || this.speed))); } };   // (v: up and down, when it has a speed of its own)
+    gain(v){ return Math.max(1, 100/Math.max(2,Math.min(100, v || this.speed))); } };   // (v: up and down, when it has a speed of its own)
   const st = document.createElement("style");
   st.textContent = ".hm-hot{outline:3px solid var(--accent,#4F46E5)!important;outline-offset:-2px}.hm-fire{filter:brightness(1.35)}";
   document.head.appendChild(st);
@@ -1095,8 +1095,11 @@ const commands = {
   HeadMouse(on = "true") { if (/^(1|true|yes|on)$/i.test(String(on))) hmStart(); else hmStop(); return ""; },
   HeadMouseMode(mode = "dwell") { const h = hmCtl(); h.mode = String(mode).toLowerCase(); h.blinkStart = 0; h.blinkFired = false; return ""; },
   HeadMouseSpeed(percent = "30", vertical = "") { const h = hmCtl(); const n = parseInt(percent, 10), v = parseInt(vertical, 10);
-    if (!isNaN(n)) h.speed = Math.max(5, Math.min(100, n));
-    h.speedY = isNaN(v) ? 0 : Math.max(5, Math.min(100, v)); return ""; },
+    if (!isNaN(n)) h.speed = Math.max(2, Math.min(100, n));
+    h.speedY = isNaN(v) ? 0 : Math.max(2, Math.min(100, v)); return ""; },
+  // HeadMouseClick(): choose whatever the head is pointing at now, as if it had been rested on: for a switch, a
+  // sound or a touch to do the choosing while the head only points (HeadMouseMode "point"). "1" if there was something.
+  HeadMouseClick() { const h = hmCtl(); if (!h.on || !h.hoverEl) return ""; const el = h.hoverEl; setTimeout(() => hmFire(el), 0); return "1"; },
   HeadMouseDwell(ms = "1100") { const n = parseInt(ms, 10); if (!isNaN(n)) hmCtl().dwell = Math.max(300, Math.min(10000, n)); return ""; },
   Recentre() { hmCtl().pending = true; return ""; },
   OnScreenKeyboard(on = "true") { console.info("OnScreenKeyboard: head-mouse selects controls now; the on-screen keyboard is a later build."); return ""; },

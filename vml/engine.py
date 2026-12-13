@@ -3746,11 +3746,11 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
 
     def cmd_HeadMouseSpeed(self, percent="30", vertical=""):
         """How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a
-        small, restful movement covers the whole form. Lower asks for even less movement. Default 30. vertical is
+        small, restful movement covers the whole form. Lower asks for even less movement (down to 2). Default 30. vertical is
         the same for up and down, for someone who nods less far than they turn; left out, it matches percent."""
         try:
-            self._hm()["speed"] = max(5, min(100, int(float(percent))))
-            self._hm()["speed_y"] = max(5, min(100, int(float(vertical)))) if str(vertical).strip() else 0
+            self._hm()["speed"] = max(2, min(100, int(float(percent))))
+            self._hm()["speed_y"] = max(2, min(100, int(float(vertical)))) if str(vertical).strip() else 0
         except ValueError:
             pass
         return ""
@@ -3761,6 +3761,12 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             self._hm()["dwell"] = max(300, min(10000, int(float(milliseconds))))
         except ValueError:
             pass
+        return ""
+
+    def cmd_HeadMouseClick(self):
+        """Choose whatever the head is pointing at now, as if it had been rested on: for a switch, a sound or a
+        touch to do the choosing while the head only points (HeadMouseMode "point"). Returns "1" if it was
+        pointing at something."""
         return ""
 
     def cmd_Recentre(self):

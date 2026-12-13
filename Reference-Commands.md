@@ -720,6 +720,12 @@ Watch for a light going on and off through the phone's camera: each change runs 
 
 Hands-free head control: with it on, the camera follows the person's head and whichever control they rest on is chosen for them -- no touch, no mouse, no keyboard. It is all worked out on the device and no video ever leaves it. In the web and phone builds, where there is a camera; nothing happens on a computer without one. Give the form big, well-spaced buttons and this turns it into an accessible app anyone can drive by looking -- a communication board, a quiz, a remote. It controls this app only, not the computer.
 
+### HeadMouseClick
+
+`Vml("HeadMouseClick")`
+
+Choose whatever the head is pointing at now, as if it had been rested on: for a switch, a sound or a touch to do the choosing while the head only points (HeadMouseMode "point"). Returns "1" if it was pointing at something.
+
 ### HeadMouseDwell
 
 `Vml("HeadMouseDwell", [milliseconds])`
@@ -736,7 +742,7 @@ How a control is chosen while head control is on: "dwell" (rest on it for a mome
 
 `Vml("HeadMouseSpeed", [percent], [vertical])`
 
-How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a small, restful movement covers the whole form. Lower asks for even less movement. Default 30. vertical is the same for up and down, for someone who nods less far than they turn; left out, it matches percent.
+How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a small, restful movement covers the whole form. Lower asks for even less movement (down to 2). Default 30. vertical is the same for up and down, for someone who nods less far than they turn; left out, it matches percent.
 
 ### OnScreenKeyboard
 
