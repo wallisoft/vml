@@ -4208,6 +4208,17 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             QTimer.singleShot(int(sum(steps)), lambda: self.run_script(str(handler), origin=origin))
         return ""
 
+    def cmd_AndroidTv(self, what="", a="", b="", handler=""):
+        """Drive an Android TV (or Google TV) straight from the phone, as Google's own remote app does; the handler
+        gets the answer and, if it couldn't, why not (on a computer always, for now). what: "find" (the smart TVs on
+        this network, as JSON [{"host", "kind"}], kind androidtv, roku or samsung); "pair", host, name (the set shows
+        a six-character code; answer "code"); "code", typed (answer "paired"; needed once); "key", host, codes
+        (Android key codes, "24" or "1,4"; answer "ok", or the problem "not paired")."""
+        if handler:
+            origin = self._script_stack[-1] if self._script_stack else None
+            QTimer.singleShot(0, lambda: self.run_script(str(handler), "", "Driving a TV needs the phone app.", origin=origin))
+        return ""
+
     def cmd_WatchSound(self, handler="", sensitivity="5"):
         """Listen through the phone's microphone for a sound that stands out from the room (a grunt, a clap, a
         call): each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went

@@ -196,6 +196,41 @@ final class Device {
         }).start();
     }
 
+    /**
+     * Drive an Android TV from the phone (see Telly). what: "find" (what smart TVs are on this network), "pair"
+     * (a = the set's address: it shows a code), "code" (a = the code, as typed), "key" (a = the address, b = Android
+     * key codes, "24" or "1,4"). The page hears back through vmlFromPhone("tv:" + id, answer, problem).
+     */
+    @JavascriptInterface
+    public void androidTv(final String id, final String what, final String a, final String b) {
+        new Thread(() -> {
+            String answer = "", problem = "";
+            try {
+                Telly.home = activity.getFilesDir();
+                if ("find".equals(what)) {
+                    answer = Telly.find();
+                } else if ("pair".equals(what)) {
+                    Telly.pair(a, b == null || b.isEmpty() ? "Visualised" : b);
+                    answer = "code";
+                } else if ("code".equals(what)) {
+                    Telly.code(a);
+                    answer = "paired";
+                } else if ("key".equals(what)) {
+                    Telly.keys(a, b);
+                    answer = "ok";
+                } else {
+                    problem = "AndroidTv doesn't know how to \"" + what + "\".";
+                }
+            } catch (Exception e) {
+                problem = e.getMessage() == null || e.getMessage().isEmpty() ? "The TV couldn't be reached." : e.getMessage();
+                if (e instanceof java.net.SocketTimeoutException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException) {
+                    problem = "The TV couldn't be reached.";
+                }
+            }
+            activity.tell("tv:" + id, answer, problem);
+        }).start();
+    }
+
     /** Send a text message (an app exported on its own only). See Texts.send. */
     @JavascriptInterface
     public void smsSend(String id, String number, String text) {

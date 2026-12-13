@@ -1836,6 +1836,19 @@ const commands = {
   // runs the handler with "on" or "off" and how many milliseconds the state before it lasted; with "new" when a
   // light is found (anything read before was something else; how this one began follows at once); or with "error",
   // 0 and what went wrong. where: a control to show the camera's picture over, to aim by. No handler stops it.
+  // AndroidTv(what, a, b, handler): drive an Android TV (or Google TV) straight from the phone, as Google's own
+  // remote app does. The handler gets the answer and, if it couldn't, why not.
+  //   "find"            what smart TVs are on this network: JSON [{"host": "192.168.1.20", "kind": "androidtv"}, ...]
+  //                     (kind is androidtv, roku or samsung: only androidtv is driven by this command)
+  //   "pair", host, name   ask the set to pair: it shows a six-character code, and calls this phone name. Answer "code".
+  //   "code", typed     the code from the set's screen. Answer "paired". Needed once: the set remembers the phone.
+  //   "key", host, codes   press keys: Android key codes, "24" (volume up) or "1,4" (one after another). Answer "ok";
+  //                     the problem is "not paired" when the set doesn't know this phone.
+  AndroidTv(what = "", a = "", b = "", handler = "") {
+    if (DEV && DEV.androidTv) { const id = String(++asked); if (handler) waitingFor[id] = handler; DEV.androidTv(id, String(what), String(a), String(b)); }
+    else if (handler) setTimeout(() => run(handler, ["", "Driving a TV needs the phone app."]), 0);
+    return "";
+  },
   // WatchSound(handler, sensitivity): listen for a sound that stands out from the room (a grunt, a clap, a call):
   // each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went wrong.
   // sensitivity is 1 (only a loud one) to 10 (a quiet one will do). A sound that goes on for seconds is taken to be
@@ -1997,7 +2010,7 @@ window.vmlFromPhone = (what, a = "", b = "") => {         // the phone app answe
   }
   if (what === "phoneshare" && onPhoneShare) run(onPhoneShare, [a, b]);
   if (what === "sshdrive" && onSshDrive) { const i = b.indexOf("|"); run(onSshDrive, [a, i < 0 ? b : b.slice(0, i), i < 0 ? "" : b.slice(i + 1)]); }
-  if (what.startsWith("fetch:") || what.startsWith("sms-sent:") || what.startsWith("contacts:") || what.startsWith("names:") || what.startsWith("number:") || what.startsWith("contact:")) {
+  if (what.startsWith("fetch:") || what.startsWith("tv:") || what.startsWith("sms-sent:") || what.startsWith("contacts:") || what.startsWith("names:") || what.startsWith("number:") || what.startsWith("contact:")) {
     const id = what.slice(what.indexOf(":") + 1), h = waitingFor[id]; delete waitingFor[id];
     if (typeof h === "function") h(a, b); else if (h) run(h, [a, b]);
   }
