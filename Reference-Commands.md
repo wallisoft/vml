@@ -1,6 +1,6 @@
 # Commands reference
 
-Every `Vml()` command a script can call, in Visualised 1.15.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
+Every `Vml()` command a script can call, in Visualised 1.16.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
 
 A command is called as `Vml("Name", arguments...)` and returns text (`""` when there's nothing to say). Arguments in [brackets] can be left out. A command that goes wrong is logged and returns `""`: press **F12** while the designer runs your app to see every call and what came back.
 
@@ -720,17 +720,23 @@ Watch for a light going on and off through the phone's camera: each change runs 
 
 Hands-free head control: with it on, the camera follows the person's head and whichever control they rest on is chosen for them -- no touch, no mouse, no keyboard. It is all worked out on the device and no video ever leaves it. In the web and phone builds, where there is a camera; nothing happens on a computer without one. Give the form big, well-spaced buttons and this turns it into an accessible app anyone can drive by looking -- a communication board, a quiz, a remote. It controls this app only, not the computer.
 
+### HeadMouseDwell
+
+`Vml("HeadMouseDwell", [milliseconds])`
+
+How long the head must rest on a control before it is chosen, in "dwell" mode. Default 1100.
+
 ### HeadMouseMode
 
 `Vml("HeadMouseMode", [mode])`
 
-How a control is chosen while head control is on: "dwell" (rest on it for a moment), "blink", "mouth" (open the mouth), or "sound" (make any noise). Default "dwell".
+How a control is chosen while head control is on: "dwell" (rest on it for a moment), "blink", "mouth" (open the mouth), or "sound" (make any noise). Default "dwell". "point" chooses nothing: the ring only follows the head, for a page where it is being set up.
 
 ### HeadMouseSpeed
 
-`Vml("HeadMouseSpeed", [percent])`
+`Vml("HeadMouseSpeed", [percent], [vertical])`
 
-How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a small, restful movement covers the whole form. Lower asks for even less movement. Default 30.
+How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a small, restful movement covers the whole form. Lower asks for even less movement. Default 30. vertical is the same for up and down, for someone who nods less far than they turn; left out, it matches percent.
 
 ### OnScreenKeyboard
 

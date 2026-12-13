@@ -199,7 +199,8 @@ final class Device {
     /**
      * Drive an Android TV from the phone (see Telly). what: "find" (what smart TVs are on this network), "pair"
      * (a = the set's address: it shows a code), "code" (a = the code, as typed), "key" (a = the address, b = Android
-     * key codes, "24" or "1,4"). The page hears back through vmlFromPhone("tv:" + id, answer, problem).
+     * key codes, "24" or "1,4"), "power" (b = "on" or "off": the power key only if it isn't so already), "state" ("on",
+     * "off" or ""), "app" (b = a link to open). The page hears back through vmlFromPhone("tv:" + id, answer, problem).
      */
     @JavascriptInterface
     public void androidTv(final String id, final String what, final String a, final String b) {
@@ -217,6 +218,14 @@ final class Device {
                     answer = "paired";
                 } else if ("key".equals(what)) {
                     Telly.keys(a, b);
+                    answer = "ok";
+                } else if ("power".equals(what)) {
+                    Telly.power(a, !"off".equals(b));
+                    answer = "ok";
+                } else if ("state".equals(what)) {
+                    answer = Telly.state(a);
+                } else if ("app".equals(what)) {
+                    Telly.app(a, b);
                     answer = "ok";
                 } else {
                     problem = "AndroidTv doesn't know how to \"" + what + "\".";

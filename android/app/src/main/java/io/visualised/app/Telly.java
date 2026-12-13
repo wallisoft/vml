@@ -73,6 +73,7 @@ final class Telly {
     private static String remoteHost = "";
     private static OutputStream remoteOut;
     private static volatile boolean ready;
+    private static volatile Boolean on;                           // whether the set is on, once it has said
     private static volatile long using = WANTED;                  // of WANTED, what this set can do
 
     private Telly() {
@@ -426,6 +427,7 @@ final class Telly {
         shut(remote);
         remote = null;
         ready = false;
+        on = null;
         final SSLSocket s;
         try {
             s = connect(host, KEYS);
@@ -451,6 +453,9 @@ final class Telly {
                     } else if (m.get(2) instanceof byte[]) {      // remote_set_active
                         send(out, new Msg().inside(2, new Msg().number(1, using)).done());
                         ready = true;
+                    } else if (m.get(40) instanceof byte[]) {     // remote_start: the set has come on, or gone to standby
+                        Object started = read((byte[]) m.get(40)).get(1);
+                        on = started instanceof Long && (Long) started != 0;
                     } else if (m.get(8) instanceof byte[]) {      // a ping: answer with its number
                         Object n = read((byte[]) m.get(8)).get(1);
                         send(out, new Msg().inside(9, new Msg().number(1, n instanceof Long ? (Long) n : 0)).done());
@@ -502,6 +507,45 @@ final class Telly {
                 }
             }
         }
+    }
+
+    private static void connected(String host) throws Exception {
+        if (remote == null || remote.isClosed() || !host.equals(remoteHost)) {
+            open(host);
+        }
+    }
+
+    /**
+     * Have the set at host on (want true) or in standby (false), whichever it is now: the power key is pressed only
+     * if it isn't already so. (The power key alone can only swap one for the other.)
+     */
+    static synchronized void power(String host, boolean want) throws Exception {
+        connected(host);
+        for (int i = 0; i < 20 && on == null; i++) {
+            Thread.sleep(100);
+        }
+        if (on == null) {
+            throw new IOException("The TV didn't say whether it is on.");
+        }
+        if (on != want) {
+            send(remoteOut, new Msg().inside(10, new Msg().number(1, 26).number(2, 3)).done());
+            on = want;
+        }
+    }
+
+    /** Whether the set at host is on: "on", "off", or "" if it hasn't said. */
+    static synchronized String state(String host) throws Exception {
+        connected(host);
+        for (int i = 0; i < 20 && on == null; i++) {
+            Thread.sleep(100);
+        }
+        return on == null ? "" : on ? "on" : "off";
+    }
+
+    /** Open something on the set at host by its link: an app ("market://launch?id=com.netflix.ninja"), or a page in one. */
+    static synchronized void app(String host, String link) throws Exception {
+        connected(host);
+        send(remoteOut, new Msg().inside(90, new Msg().text(1, link)).done());
     }
 
     // ---- finding ------------------------------------------------------------------------------------------

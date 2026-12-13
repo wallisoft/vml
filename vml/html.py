@@ -1019,10 +1019,10 @@ const HM_SEL = 'button,[role="button"],a[href],input:not([type=hidden]),select,t
 let hm = null;
 function hmCtl() {
   if (hm) return hm;
-  hm = { on:false, mode:"dwell", speed:30, raf:0, video:null, land:null,
+  hm = { on:false, mode:"dwell", speed:30, speedY:0, dwell:1100, raf:0, video:null, land:null,
     centre:{x:0.5,y:0.42}, centreScale:0, cur:{x:0.5,y:0.5}, pending:false,
     hoverEl:null, hoverStart:0, cooldownUntil:0, blinkStart:0, blinkFired:false,
-    gain(){ return Math.max(1, 100/Math.max(5,Math.min(100,this.speed))); } };
+    gain(v){ return Math.max(1, 100/Math.max(5,Math.min(100, v || this.speed))); } };   // (v: up and down, when it has a speed of its own)
   const st = document.createElement("style");
   st.textContent = ".hm-hot{outline:3px solid var(--accent,#4F46E5)!important;outline-offset:-2px}.hm-fire{filter:brightness(1.35)}";
   document.head.appendChild(st);
@@ -1066,8 +1066,8 @@ function hmLoop() { const h = hmCtl(); if (!h.on) return;
     const top = lm[10], chin = lm[152], d = Math.hypot(top.x - chin.x, top.y - chin.y) || 0.33;
     if (!h.centreScale) h.centreScale = d;
     if (h.pending) { h.centreScale = d; h.centre = { x:nx, y:ny }; h.pending = false; }
-    let f = h.centreScale / d; f = Math.min(3, Math.max(0.4, f)); const g = h.gain();
-    const tx = Math.min(1, Math.max(0, 0.5 + (nx - h.centre.x) * g * f)), ty = Math.min(1, Math.max(0, 0.5 + (ny - h.centre.y) * g * f));
+    let f = h.centreScale / d; f = Math.min(3, Math.max(0.4, f)); const g = h.gain(), gy = h.gain(h.speedY);
+    const tx = Math.min(1, Math.max(0, 0.5 + (nx - h.centre.x) * g * f)), ty = Math.min(1, Math.max(0, 0.5 + (ny - h.centre.y) * gy * f));
     h.cur.x += (tx - h.cur.x) * 0.35; h.cur.y += (ty - h.cur.y) * 0.35;
     const px = h.cur.x * innerWidth, py = h.cur.y * innerHeight;
     h.cursor.style.left = px + "px"; h.cursor.style.top = py + "px";
@@ -1081,7 +1081,8 @@ function hmLoop() { const h = hmCtl(); if (!h.on) return;
     else if (h.mode === "mouth") { const m = bs.jawOpen || 0;
       if (m > 0.5) { if (!h.blinkStart) h.blinkStart = performance.now(); else if (!h.blinkFired && performance.now() - h.blinkStart >= 200 && h.hoverEl) { hmFire(h.hoverEl); h.blinkFired = true; } }
       else if (m < 0.25) { h.blinkStart = 0; h.blinkFired = false; } }
-    else { const dwellMs = 1100;  // dwell (default; also the fallback for modes a build doesn't do yet)
+    else if (h.mode === "point") h.cursor.style.background = "none";   // the ring follows, and chooses nothing (for setting it up)
+    else { const dwellMs = h.dwell || 1100;  // dwell (default; also the fallback for modes a build doesn't do yet)
       if (h.hoverEl) { const held = performance.now() - h.hoverStart;
         h.cursor.style.background = "conic-gradient(var(--accent,#4F46E5) " + Math.min(360, held / dwellMs * 360) + "deg,transparent 0deg)";
         if (held >= dwellMs) { const el = h.hoverEl; h.cursor.style.background = "none"; hmFire(el); h.hoverStart = performance.now() + 500; } }
@@ -1093,7 +1094,10 @@ function hmLoop() { const h = hmCtl(); if (!h.on) return;
 const commands = {
   HeadMouse(on = "true") { if (/^(1|true|yes|on)$/i.test(String(on))) hmStart(); else hmStop(); return ""; },
   HeadMouseMode(mode = "dwell") { const h = hmCtl(); h.mode = String(mode).toLowerCase(); h.blinkStart = 0; h.blinkFired = false; return ""; },
-  HeadMouseSpeed(percent = "30") { const h = hmCtl(); const n = parseInt(percent, 10); if (!isNaN(n)) h.speed = Math.max(5, Math.min(100, n)); return ""; },
+  HeadMouseSpeed(percent = "30", vertical = "") { const h = hmCtl(); const n = parseInt(percent, 10), v = parseInt(vertical, 10);
+    if (!isNaN(n)) h.speed = Math.max(5, Math.min(100, n));
+    h.speedY = isNaN(v) ? 0 : Math.max(5, Math.min(100, v)); return ""; },
+  HeadMouseDwell(ms = "1100") { const n = parseInt(ms, 10); if (!isNaN(n)) hmCtl().dwell = Math.max(300, Math.min(10000, n)); return ""; },
   Recentre() { hmCtl().pending = true; return ""; },
   OnScreenKeyboard(on = "true") { console.info("OnScreenKeyboard: head-mouse selects controls now; the on-screen keyboard is a later build."); return ""; },
   DbOpen(name, connection) {
@@ -1844,6 +1848,9 @@ const commands = {
   //   "code", typed     the code from the set's screen. Answer "paired". Needed once: the set remembers the phone.
   //   "key", host, codes   press keys: Android key codes, "24" (volume up) or "1,4" (one after another). Answer "ok";
   //                     the problem is "not paired" when the set doesn't know this phone.
+  //   "power", host, "on" or "off"   have the set on, or in standby, whichever it is now. Answer "ok".
+  //   "state", host     whether the set is on: "on", "off", or "" if it hasn't said.
+  //   "app", host, link   open an app, or a page in one: "market://launch?id=com.netflix.ninja". Answer "ok".
   AndroidTv(what = "", a = "", b = "", handler = "") {
     if (DEV && DEV.androidTv) { const id = String(++asked); if (handler) waitingFor[id] = handler; DEV.androidTv(id, String(what), String(a), String(b)); }
     else if (handler) setTimeout(() => run(handler, ["", "Driving a TV needs the phone app."]), 0);

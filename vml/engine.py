@@ -3739,15 +3739,26 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
 
     def cmd_HeadMouseMode(self, mode="dwell"):
         """How a control is chosen while head control is on: "dwell" (rest on it for a moment), "blink",
-        "mouth" (open the mouth), or "sound" (make any noise). Default "dwell"."""
+        "mouth" (open the mouth), or "sound" (make any noise). Default "dwell". "point" chooses nothing: the ring
+        only follows the head, for a page where it is being set up."""
         self._hm()["mode"] = str(mode).lower()
         return ""
 
-    def cmd_HeadMouseSpeed(self, percent="30"):
+    def cmd_HeadMouseSpeed(self, percent="30", vertical=""):
         """How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a
-        small, restful movement covers the whole form. Lower asks for even less movement. Default 30."""
+        small, restful movement covers the whole form. Lower asks for even less movement. Default 30. vertical is
+        the same for up and down, for someone who nods less far than they turn; left out, it matches percent."""
         try:
             self._hm()["speed"] = max(5, min(100, int(float(percent))))
+            self._hm()["speed_y"] = max(5, min(100, int(float(vertical)))) if str(vertical).strip() else 0
+        except ValueError:
+            pass
+        return ""
+
+    def cmd_HeadMouseDwell(self, milliseconds="1100"):
+        """How long the head must rest on a control before it is chosen, in "dwell" mode. Default 1100."""
+        try:
+            self._hm()["dwell"] = max(300, min(10000, int(float(milliseconds))))
         except ValueError:
             pass
         return ""
@@ -4213,7 +4224,9 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         gets the answer and, if it couldn't, why not (on a computer always, for now). what: "find" (the smart TVs on
         this network, as JSON [{"host", "kind"}], kind androidtv, roku or samsung); "pair", host, name (the set shows
         a six-character code; answer "code"); "code", typed (answer "paired"; needed once); "key", host, codes
-        (Android key codes, "24" or "1,4"; answer "ok", or the problem "not paired")."""
+        (Android key codes, "24" or "1,4"; answer "ok", or the problem "not paired"); "power", host, "on" or "off" (have
+        the set on or in standby, whichever it is now); "state", host ("on", "off" or ""); "app", host, link (open an
+        app or a page in one, e.g. "market://launch?id=com.netflix.ninja")."""
         if handler:
             origin = self._script_stack[-1] if self._script_stack else None
             QTimer.singleShot(0, lambda: self.run_script(str(handler), "", "Driving a TV needs the phone app.", origin=origin))

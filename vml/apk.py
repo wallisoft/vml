@@ -42,7 +42,7 @@ ANDROID = "http://schemas.android.com/apk/res/android"
 # What each thing a script can ask of a phone needs the app to declare (a name with no dots is android.permission.NAME). (Commands are named in scripts as
 # Vml("Torch", ...); see the commands in vml/html.py.) INTERNET and the network's state are always kept.
 NEEDS = {
-    "CAMERA": ("Torch", "ScanCode", "Flash", "WatchLight"),
+    "CAMERA": ("Torch", "ScanCode", "Flash", "WatchLight", "HeadMouse"),
     "ACCESS_FINE_LOCATION": ("GetLocation",),
     "ACCESS_COARSE_LOCATION": ("GetLocation",),
     "RECORD_AUDIO": ("Listen", "WatchSound"),
