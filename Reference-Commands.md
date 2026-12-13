@@ -738,6 +738,12 @@ How long the head must rest on a control before it is chosen, in "dwell" mode. D
 
 How a control is chosen while head control is on: "dwell" (rest on it for a moment), "blink", "mouth" (open the mouth), or "sound" (make any noise). Default "dwell". "point" chooses nothing: the ring only follows the head, for a page where it is being set up.
 
+### HeadMouseSnap
+
+`Vml("HeadMouseSnap", [reach], [pull])`
+
+Snap to controls, for someone who finds it hard to hold the pointer on one. reach: how far outside a control the head can point and still be taken as on it, as a percentage of the screen's width (0, the default: no snap). pull: how far the ring is drawn from where the head points to that control's middle, 0 (not at all) to 100 (all the way).
+
 ### HeadMouseSpeed
 
 `Vml("HeadMouseSpeed", [percent], [vertical])`

@@ -3763,6 +3763,17 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             pass
         return ""
 
+    def cmd_HeadMouseSnap(self, reach="0", pull="0"):
+        """Snap to controls, for someone who finds it hard to hold the pointer on one. reach: how far outside a
+        control the head can point and still be taken as on it, as a percentage of the screen's width (0, the
+        default: no snap). pull: how far the ring is drawn from where the head points to that control's middle,
+        0 (not at all) to 100 (all the way)."""
+        try:
+            self._hm()["snap"] = (max(0.0, min(50.0, float(reach))), max(0.0, min(100.0, float(pull))))
+        except ValueError:
+            pass
+        return ""
+
     def cmd_HeadMouseClick(self):
         """Choose whatever the head is pointing at now, as if it had been rested on: for a switch, a sound or a
         touch to do the choosing while the head only points (HeadMouseMode "point"). Returns "1" if it was

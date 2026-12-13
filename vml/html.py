@@ -1019,7 +1019,7 @@ const HM_SEL = 'button,[role="button"],a[href],input:not([type=hidden]),select,t
 let hm = null;
 function hmCtl() {
   if (hm) return hm;
-  hm = { on:false, mode:"dwell", speed:30, speedY:0, dwell:1100, raf:0, video:null, land:null,
+  hm = { on:false, mode:"dwell", speed:30, speedY:0, dwell:1100, snapReach:0, snapPull:0, raf:0, video:null, land:null,
     centre:{x:0.5,y:0.42}, centreScale:0, cur:{x:0.5,y:0.5}, pending:false,
     hoverEl:null, hoverStart:0, cooldownUntil:0, blinkStart:0, blinkFired:false,
     gain(v){ return Math.max(1, 100/Math.max(2,Math.min(100, v || this.speed))); } };   // (v: up and down, when it has a speed of its own)
@@ -1070,8 +1070,17 @@ function hmLoop() { const h = hmCtl(); if (!h.on) return;
     const tx = Math.min(1, Math.max(0, 0.5 + (nx - h.centre.x) * g * f)), ty = Math.min(1, Math.max(0, 0.5 + (ny - h.centre.y) * gy * f));
     h.cur.x += (tx - h.cur.x) * 0.35; h.cur.y += (ty - h.cur.y) * 0.35;
     const px = h.cur.x * innerWidth, py = h.cur.y * innerHeight;
-    h.cursor.style.left = px + "px"; h.cursor.style.top = py + "px";
-    const el = hmTargetAt(px, py);
+    let el = hmTargetAt(px, py), sx = px, sy = py;
+    if (h.snapReach > 0) {                               // snap: a control near enough counts as pointed at, and draws the ring in
+      const reach = h.snapReach / 100 * innerWidth, win = document.getElementById("vml_window");
+      const far = c => { const r = c.getBoundingClientRect(); return Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)); };
+      if (!el && win) {
+        if (h.hoverEl && h.hoverEl.isConnected && h.hoverEl.offsetParent && far(h.hoverEl) <= reach) el = h.hoverEl;   // (it keeps the one it has, while that is in reach)
+        else { let best = reach; for (const c of win.querySelectorAll(HM_SEL)) { if (!c.offsetParent) continue; const d = far(c); if (d <= best) { best = d; el = c; } } }
+      }
+      if (el && h.snapPull > 0) { const r = el.getBoundingClientRect(), k = h.snapPull / 100; sx = px + (r.left + r.width / 2 - px) * k; sy = py + (r.top + r.height / 2 - py) * k; }
+    }
+    h.cursor.style.left = sx + "px"; h.cursor.style.top = sy + "px";
     if (el !== h.hoverEl) { if (h.hoverEl) h.hoverEl.classList.remove("hm-hot"); h.hoverEl = el; h.hoverStart = performance.now(); if (el) el.classList.add("hm-hot"); }
     const cats = (res.faceBlendshapes && res.faceBlendshapes[0]) ? res.faceBlendshapes[0].categories : [];
     const bs = {}; for (const c of cats) bs[c.categoryName] = c.score;
@@ -1097,6 +1106,11 @@ const commands = {
   HeadMouseSpeed(percent = "30", vertical = "") { const h = hmCtl(); const n = parseInt(percent, 10), v = parseInt(vertical, 10);
     if (!isNaN(n)) h.speed = Math.max(2, Math.min(100, n));
     h.speedY = isNaN(v) ? 0 : Math.max(2, Math.min(100, v)); return ""; },
+  // HeadMouseSnap(reach, pull): snap to controls. reach: how far outside a control the head can point and still be
+  // taken as on it, as a percentage of the screen's width (0, the default: no snap). pull: how far the ring is drawn
+  // from where the head points to that control's middle, 0 (not at all) to 100 (all the way).
+  HeadMouseSnap(reach = "0", pull = "0") { const h = hmCtl(), r = parseFloat(reach), p = parseFloat(pull);
+    h.snapReach = isNaN(r) ? 0 : Math.max(0, Math.min(50, r)); h.snapPull = isNaN(p) ? 0 : Math.max(0, Math.min(100, p)); return ""; },
   // HeadMouseClick(): choose whatever the head is pointing at now, as if it had been rested on: for a switch, a
   // sound or a touch to do the choosing while the head only points (HeadMouseMode "point"). "1" if there was something.
   HeadMouseClick() { const h = hmCtl(); if (!h.on || !h.hoverEl) return ""; const el = h.hoverEl; setTimeout(() => hmFire(el), 0); return "1"; },
