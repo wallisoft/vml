@@ -1,6 +1,6 @@
 # Commands reference
 
-Every `Vml()` command a script can call, in Visualised 1.16.1. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
+Every `Vml()` command a script can call, in Visualised 1.17.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
 
 A command is called as `Vml("Name", arguments...)` and returns text (`""` when there's nothing to say). Arguments in [brackets] can be left out. A command that goes wrong is logged and returns `""`: press **F12** while the designer runs your app to see every call and what came back.
 
@@ -1189,6 +1189,12 @@ Get a script language going that isn't there yet (the script editor asks when on
 `Vml("StartAtBoot", [on])`
 
 Start this app when the user logs in ("true"), or not ("false").
+
+### TapoPlug
+
+`Vml("TapoPlug", [what], [host], [email], [password], [handler])`
+
+Switch a TP-Link Tapo smart plug or bulb from the phone, over the home Wi-Fi (on a computer the handler is told it needs the phone app, for now). The owner must have turned on Third-Party Compatibility in the Tapo app; email and password are their TP-Link account's, which the device checks. what: "find" (their devices on this network, as JSON [{"host", "name", "model", "on"}]) or "on", "off", "toggle", "state" for the device at host (answers "on" or "off"). The handler gets the answer and, if it couldn't, why not.
 
 ### ToolsFolder
 

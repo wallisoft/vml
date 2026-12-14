@@ -4249,6 +4249,17 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             QTimer.singleShot(0, lambda: self.run_script(str(handler), "", "Driving a TV needs the phone app.", origin=origin))
         return ""
 
+    def cmd_TapoPlug(self, what="", host="", email="", password="", handler=""):
+        """Switch a TP-Link Tapo smart plug or bulb from the phone, over the home Wi-Fi (on a computer the handler
+        is told it needs the phone app, for now). The owner must have turned on Third-Party Compatibility in the
+        Tapo app; email and password are their TP-Link account's, which the device checks. what: "find" (their
+        devices on this network, as JSON [{"host", "name", "model", "on"}]) or "on", "off", "toggle", "state" for
+        the device at host (answers "on" or "off"). The handler gets the answer and, if it couldn't, why not."""
+        if handler:
+            origin = self._script_stack[-1] if self._script_stack else None
+            QTimer.singleShot(0, lambda: self.run_script(str(handler), "", "Switching a plug needs the phone app.", origin=origin))
+        return ""
+
     def cmd_WatchSound(self, handler="", sensitivity="5"):
         """Listen through the phone's microphone for a sound that stands out from the room (a grunt, a clap, a
         call): each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went

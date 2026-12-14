@@ -240,6 +240,27 @@ final class Device {
         }).start();
     }
 
+    /**
+     * Switch a TP-Link Tapo plug or bulb (see Plug). what: "find" (a = the account's email, b = its password: the
+     * owner's devices on this network) or "on", "off", "toggle", "state" (a = the device's address, b = email,
+     * c = password). The page hears back through vmlFromPhone("plug:" + id, answer, problem).
+     */
+    @JavascriptInterface
+    public void tapoPlug(final String id, final String what, final String a, final String b, final String c) {
+        new Thread(() -> {
+            String answer = "", problem = "";
+            try {
+                answer = "find".equals(what) ? Plug.find(a, b) : Plug.turn(a, b, c, what);
+            } catch (Exception e) {
+                problem = e.getMessage() == null || e.getMessage().isEmpty() ? "The plug couldn't be reached." : e.getMessage();
+                if (e instanceof java.net.SocketTimeoutException || e instanceof java.net.ConnectException || e instanceof java.net.NoRouteToHostException) {
+                    problem = "The plug couldn't be reached.";
+                }
+            }
+            activity.tell("plug:" + id, answer, problem);
+        }).start();
+    }
+
     /** Send a text message (an app exported on its own only). See Texts.send. */
     @JavascriptInterface
     public void smsSend(String id, String number, String text) {

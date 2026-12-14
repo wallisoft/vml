@@ -1873,6 +1873,18 @@ const commands = {
     else if (handler) setTimeout(() => run(handler, ["", "Driving a TV needs the phone app."]), 0);
     return "";
   },
+  // TapoPlug(what, host, email, password, handler): switch a TP-Link Tapo smart plug or bulb from the phone, over the
+  // home Wi-Fi. The owner must have turned on Third-Party Compatibility in the Tapo app. email and password are
+  // their TP-Link account's: the device checks them (they never leave the network). The handler gets the answer
+  // and, if it couldn't, why not ("not yours": the device doesn't know that account).
+  //   "find", "", email, password     their devices on this network: JSON [{"host", "name", "model", "on"}, ...]
+  //   "on" / "off" / "toggle" / "state", host, email, password     answers how it now is: "on" or "off"
+  TapoPlug(what = "", host = "", email = "", password = "", handler = "") {
+    if (DEV && DEV.tapoPlug) { const id = String(++asked); if (handler) waitingFor[id] = handler;
+      if (String(what) === "find") DEV.tapoPlug(id, "find", String(email), String(password), ""); else DEV.tapoPlug(id, String(what), String(host), String(email), String(password)); }
+    else if (handler) setTimeout(() => run(handler, ["", "Switching a plug needs the phone app."]), 0);
+    return "";
+  },
   // WatchSound(handler, sensitivity): listen for a sound that stands out from the room (a grunt, a clap, a call):
   // each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went wrong.
   // sensitivity is 1 (only a loud one) to 10 (a quiet one will do). A sound that goes on for seconds is taken to be
@@ -2034,7 +2046,7 @@ window.vmlFromPhone = (what, a = "", b = "") => {         // the phone app answe
   }
   if (what === "phoneshare" && onPhoneShare) run(onPhoneShare, [a, b]);
   if (what === "sshdrive" && onSshDrive) { const i = b.indexOf("|"); run(onSshDrive, [a, i < 0 ? b : b.slice(0, i), i < 0 ? "" : b.slice(i + 1)]); }
-  if (what.startsWith("fetch:") || what.startsWith("tv:") || what.startsWith("sms-sent:") || what.startsWith("contacts:") || what.startsWith("names:") || what.startsWith("number:") || what.startsWith("contact:")) {
+  if (what.startsWith("fetch:") || what.startsWith("tv:") || what.startsWith("plug:") || what.startsWith("sms-sent:") || what.startsWith("contacts:") || what.startsWith("names:") || what.startsWith("number:") || what.startsWith("contact:")) {
     const id = what.slice(what.indexOf(":") + 1), h = waitingFor[id]; delete waitingFor[id];
     if (typeof h === "function") h(a, b); else if (h) run(h, [a, b]);
   }

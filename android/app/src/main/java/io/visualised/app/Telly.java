@@ -550,8 +550,11 @@ final class Telly {
 
     // ---- finding ------------------------------------------------------------------------------------------
 
-    /** What on this network answers where a smart TV listens: JSON [{"host": "...", "kind": "androidtv"}, ...]. */
-    static String find() throws Exception {
+    /**
+     * Every local network this phone is on, as the start of its addresses ("192.168.1."): the Wi-Fi it has joined,
+     * and its own hotspot if that is on. Not the mobile network. Throws if it is on none.
+     */
+    static List<String> networks() throws Exception {
         // Every local network this phone is on: the Wi-Fi it has joined, and its own hotspot if that is on (a TV can
         // be a guest on the phone's hotspot where there is no Wi-Fi). Not the mobile network, which is no place for a TV.
         final List<String> bases = new ArrayList<>();
@@ -573,6 +576,12 @@ final class Telly {
         if (bases.isEmpty()) {
             throw new IOException("This phone isn't on a Wi-Fi network (and its hotspot isn't on).");
         }
+        return bases;
+    }
+
+    /** What on this network answers where a smart TV listens: JSON [{"host": "...", "kind": "androidtv"}, ...]. */
+    static String find() throws Exception {
+        final List<String> bases = networks();
         final int[] ports = {KEYS, 8060, 8002};
         final String[] kinds = {"androidtv", "roku", "samsung"};
         final List<String> found = Collections.synchronizedList(new ArrayList<String>());
