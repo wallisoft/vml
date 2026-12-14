@@ -552,26 +552,33 @@ final class Telly {
 
     /** What on this network answers where a smart TV listens: JSON [{"host": "...", "kind": "androidtv"}, ...]. */
     static String find() throws Exception {
-        String base = null;
+        // Every local network this phone is on: the Wi-Fi it has joined, and its own hotspot if that is on (a TV can
+        // be a guest on the phone's hotspot where there is no Wi-Fi). Not the mobile network, which is no place for a TV.
+        final List<String> bases = new ArrayList<>();
         for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-            if (!n.isUp() || n.isLoopback()) {
+            String name = n.getName() == null ? "" : n.getName().toLowerCase();
+            if (!n.isUp() || n.isLoopback() || name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("pdp")
+                    || name.startsWith("docker") || name.startsWith("br-") || name.startsWith("veth") || name.startsWith("dummy")) {
                 continue;
             }
             for (InetAddress a : Collections.list(n.getInetAddresses())) {
-                if (a instanceof Inet4Address && a.isSiteLocalAddress() && (base == null || n.getName().startsWith("wlan"))) {
-                    String ip = a.getHostAddress();
-                    base = ip.substring(0, ip.lastIndexOf('.') + 1);
+                if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                    String ip = a.getHostAddress(), base = ip.substring(0, ip.lastIndexOf('.') + 1);
+                    if (!bases.contains(base) && bases.size() < 3) {
+                        bases.add(base);
+                    }
                 }
             }
         }
-        if (base == null) {
-            throw new IOException("This phone isn't on a Wi-Fi network.");
+        if (bases.isEmpty()) {
+            throw new IOException("This phone isn't on a Wi-Fi network (and its hotspot isn't on).");
         }
         final int[] ports = {KEYS, 8060, 8002};
         final String[] kinds = {"androidtv", "roku", "samsung"};
         final List<String> found = Collections.synchronizedList(new ArrayList<String>());
         ExecutorService pool = Executors.newFixedThreadPool(96);
-        for (int i = 1; i < 255; i++) {
+        for (final String base : bases) {
+          for (int i = 1; i < 255; i++) {
             final String host = base + i;
             for (int p = 0; p < ports.length; p++) {
                 final int which = p;
@@ -586,6 +593,7 @@ final class Telly {
                     }
                 });
             }
+          }
         }
         pool.shutdown();
         pool.awaitTermination(30, TimeUnit.SECONDS);
