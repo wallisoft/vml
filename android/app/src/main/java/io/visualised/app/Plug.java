@@ -189,17 +189,50 @@ final class Plug {
         return request(host, user, pass, "{\"method\":\"get_device_info\"}").getJSONObject("result");
     }
 
-    /** Switch the device at host: what is "on", "off", "toggle" or "state". Returns how it now is: "on" or "off". */
+    private static int number(String text, int low, int high) throws IOException {
+        try {
+            return Math.max(low, Math.min(high, Integer.parseInt(text.trim())));
+        } catch (NumberFormatException e) {
+            throw new IOException("That isn't a number: " + text);
+        }
+    }
+
+    /**
+     * Switch the device at host. what: "on", "off", "toggle" or "state"; and for a bulb (each of these turns it on)
+     * "bright:60" (1 to 100), "up" or "down" (a fifth brighter or dimmer), "colour:240:100" (hue 0 to 359, then how
+     * strong, 0 to 100) or "white:2700" (a white by its temperature, 2500 warm to 6500 cool). Returns how it now
+     * is: "on" or "off".
+     */
     static String turn(String host, String user, String pass, String what) throws Exception {
-        boolean on;
+        String[] w = what.split(":");
+        boolean on = true;
+        String set = "";
         if ("state".equals(what)) {
             return info(host, user, pass).optBoolean("device_on") ? "on" : "off";
         } else if ("toggle".equals(what)) {
             on = !info(host, user, pass).optBoolean("device_on");
-        } else {
+        } else if ("on".equals(what) || "off".equals(what)) {
             on = "on".equals(what);
+        } else if ("up".equals(what) || "down".equals(what)) {
+            JSONObject d = info(host, user, pass);
+            if (!d.has("brightness")) {
+                throw new IOException("That one can't be dimmed.");
+            }
+            int now = d.optInt("brightness", 100);
+            if (d.optBoolean("device_on")) {                     // (one that is off comes on as bright as it was)
+                now += "up".equals(what) ? 20 : -20;
+            }
+            set = ",\"brightness\":" + Math.max(5, Math.min(100, now));
+        } else if (w.length == 2 && "bright".equals(w[0])) {
+            set = ",\"brightness\":" + number(w[1], 1, 100);
+        } else if (w.length == 3 && "colour".equals(w[0])) {
+            set = ",\"hue\":" + number(w[1], 0, 359) + ",\"saturation\":" + number(w[2], 0, 100) + ",\"color_temp\":0";
+        } else if (w.length == 2 && "white".equals(w[0])) {
+            set = ",\"color_temp\":" + number(w[1], 2500, 6500);
+        } else {
+            throw new IOException("A plug or a bulb can't do that: " + what);
         }
-        request(host, user, pass, "{\"method\":\"set_device_info\",\"params\":{\"device_on\":" + on + "}}");
+        request(host, user, pass, "{\"method\":\"set_device_info\",\"params\":{\"device_on\":" + on + set + "}}");
         return on ? "on" : "off";
     }
 

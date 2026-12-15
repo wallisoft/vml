@@ -1880,6 +1880,8 @@ const commands = {
   // and, if it couldn't, why not ("not yours": the device doesn't know that account).
   //   "find", "", email, password     their devices on this network: JSON [{"host", "name", "model", "on"}, ...]
   //   "on" / "off" / "toggle" / "state", host, email, password     answers how it now is: "on" or "off"
+  //   and for a bulb (each turns it on, and answers "on"): "bright:60" (1 to 100), "up" / "down" (a fifth brighter
+  //   or dimmer), "colour:240:100" (hue 0 to 359, then how strong, 0 to 100), "white:2700" (2500 warm to 6500 cool)
   TapoPlug(what = "", host = "", email = "", password = "", handler = "") {
     if (DEV && DEV.tapoPlug) { const id = String(++asked); if (handler) waitingFor[id] = handler;
       if (String(what) === "find") DEV.tapoPlug(id, "find", String(email), String(password), ""); else DEV.tapoPlug(id, String(what), String(host), String(email), String(password)); }

@@ -4254,7 +4254,9 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         is told it needs the phone app, for now). The owner must have turned on Third-Party Compatibility in the
         Tapo app; email and password are their TP-Link account's, which the device checks. what: "find" (their
         devices on this network, as JSON [{"host", "name", "model", "on"}]) or "on", "off", "toggle", "state" for
-        the device at host (answers "on" or "off"). The handler gets the answer and, if it couldn't, why not."""
+        the device at host (answers "on" or "off"); and for a bulb "bright:60" (1 to 100), "up", "down" (a fifth
+        brighter or dimmer), "colour:240:100" (hue 0 to 359, then how strong) or "white:2700" (2500 warm to 6500
+        cool), each of which turns it on. The handler gets the answer and, if it couldn't, why not."""
         if handler:
             origin = self._script_stack[-1] if self._script_stack else None
             QTimer.singleShot(0, lambda: self.run_script(str(handler), "", "Switching a plug needs the phone app.", origin=origin))

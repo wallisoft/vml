@@ -242,8 +242,8 @@ final class Device {
 
     /**
      * Switch a TP-Link Tapo plug or bulb (see Plug). what: "find" (a = the account's email, b = its password: the
-     * owner's devices on this network) or "on", "off", "toggle", "state" (a = the device's address, b = email,
-     * c = password). The page hears back through vmlFromPhone("plug:" + id, answer, problem).
+     * owner's devices on this network) or "on", "off", "toggle", "state", and for a bulb "bright:60", "up", "down",
+     * "colour:240:100", "white:2700" (a = the device's address, b = email, c = password). The page hears back through vmlFromPhone("plug:" + id, answer, problem).
      */
     @JavascriptInterface
     public void tapoPlug(final String id, final String what, final String a, final String b, final String c) {

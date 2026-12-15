@@ -1194,7 +1194,7 @@ Start this app when the user logs in ("true"), or not ("false").
 
 `Vml("TapoPlug", [what], [host], [email], [password], [handler])`
 
-Switch a TP-Link Tapo smart plug or bulb from the phone, over the home Wi-Fi (on a computer the handler is told it needs the phone app, for now). The owner must have turned on Third-Party Compatibility in the Tapo app; email and password are their TP-Link account's, which the device checks. what: "find" (their devices on this network, as JSON [{"host", "name", "model", "on"}]) or "on", "off", "toggle", "state" for the device at host (answers "on" or "off"). The handler gets the answer and, if it couldn't, why not.
+Switch a TP-Link Tapo smart plug or bulb from the phone, over the home Wi-Fi (on a computer the handler is told it needs the phone app, for now). The owner must have turned on Third-Party Compatibility in the Tapo app; email and password are their TP-Link account's, which the device checks. what: "find" (their devices on this network, as JSON [{"host", "name", "model", "on"}]) or "on", "off", "toggle", "state" for the device at host (answers "on" or "off"); and for a bulb "bright:60" (1 to 100), "up", "down" (a fifth brighter or dimmer), "colour:240:100" (hue 0 to 359, then how strong) or "white:2700" (2500 warm to 6500 cool), each of which turns it on. The handler gets the answer and, if it couldn't, why not.
 
 ### ToolsFolder
 
