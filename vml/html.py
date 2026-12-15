@@ -2061,6 +2061,7 @@ window.vmlAway = () => {                                   // the app has left t
 };
 const lanWaiting = {};                                    // LanRequest and LanScan: id -> [handler, tag]
 window.vmlFromPhone = (what, a = "", b = "") => {         // the phone app answering something that takes a while
+  if (what === "java-error") return void console.error(`script error in ${a}: ${b}`);
   if (what.startsWith("lan:") || what.startsWith("scan:")) {
     const id = what.slice(what.indexOf(":") + 1), w = lanWaiting[id];
     delete lanWaiting[id];
@@ -2690,6 +2691,10 @@ function run(name, args = []) {
     if (!f) { console.warn("no script called", name); return ""; }
     try { const r = f(...args); return r == null ? "" : String(r); }
     catch (err) { console.error(`script error in ${name}:`, err); return ""; }
+  }
+  if (s.interp === "java") {                    // Java, as it is: the phone app reads it (BeanShell); nowhere else can
+    if (DEV && DEV.javaScript) return String(DEV.javaScript(name, s.code, JSON.stringify(args.map(a => String(a)))) || "");
+    console.warn(`${name} is a Java script: that runs in the phone app`); return "";
   }
   if (s.interp !== "lua") { console.warn(`${name} is a ${s.interp} script: that runs on the desktop, not in a browser`); return ""; }
   if (!fns) return "";

@@ -772,6 +772,9 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             if dbg:
                 return self.shell([bash, "-c", BASH_DEBUG + "\n" + content, name, *map(str, args)], name, origin, extra=dbg)
             return self.shell([bash, "-c", content, name, *map(str, args)], name, origin)
+        if interp == "java":                                 # Java, as it is: only the phone app can (it reads it with BeanShell)
+            log(f"{name} is a Java script: that runs in the phone app, not on a computer")
+            return ""
         if interp in ("csharp", "c#", "cs"):
             return self.run_csharp(content, args, name, origin)
         if interp in ("vb", "vbscript", "basic"):

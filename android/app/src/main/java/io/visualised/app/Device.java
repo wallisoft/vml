@@ -287,6 +287,41 @@ final class Device {
         }).start();
     }
 
+    private bsh.Interpreter beanshell;
+
+    /**
+     * Run a script written in Java (@Script with Interpreter=java) as it is, with no build: BeanShell reads it a
+     * line at a time, so it is Java's statements and methods, and anything of Android's by its name, but not new
+     * classes of its own (an interface made on the spot, a Runnable or a listener, is fine). It is given args (a
+     * String[]), activity (the app's Activity) and context; what it returns goes back to the page as text. What one
+     * script declares, the next can use. It runs off the screen's thread: anything that touches the screen goes
+     * through activity.runOnUiThread. Only ever a script that came inside the app: never one fetched as it runs.
+     */
+    @JavascriptInterface
+    public synchronized String javaScript(String name, String source, String argsJson) {
+        try {
+            if (beanshell == null) {
+                beanshell = new bsh.Interpreter();
+                beanshell.setClassLoader(activity.getClassLoader());
+                beanshell.set("activity", (android.app.Activity) activity);
+                beanshell.set("context", activity.getApplicationContext());
+            }
+            org.json.JSONArray given = new org.json.JSONArray(argsJson == null || argsJson.isEmpty() ? "[]" : argsJson);
+            String[] args = new String[given.length()];
+            for (int i = 0; i < args.length; i++) {
+                args[i] = given.optString(i, "");
+            }
+            beanshell.set("args", args);
+            Object answer = beanshell.eval(source);
+            return answer == null ? "" : String.valueOf(answer);
+        } catch (Throwable e) {
+            Throwable cause = e instanceof bsh.TargetError && ((bsh.TargetError) e).getTarget() != null ? ((bsh.TargetError) e).getTarget() : e;
+            String line = e instanceof bsh.EvalError ? " (line " + ((bsh.EvalError) e).getErrorLineNumber() + ")" : "";
+            activity.tell("java-error", name, cause.getClass().getSimpleName() + ": " + cause.getMessage() + line);
+            return "";
+        }
+    }
+
     /** The arithmetic a device's protocol asks for, hex in and hex out (see Lan.crypt); "" if it can't be done. */
     @JavascriptInterface
     public String crypt(String what, String a, String b, String c) {

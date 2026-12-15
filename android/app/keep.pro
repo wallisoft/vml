@@ -28,3 +28,7 @@
 -dontwarn java.lang.management.**
 -dontwarn org.apache.tomcat.**
 -dontwarn net.i2p.crypto.eddsa.**
+
+# BeanShell, which runs scripts written in Java: it finds everything by name, as it goes
+-keep class bsh.** { *; }
+-dontwarn bsh.**

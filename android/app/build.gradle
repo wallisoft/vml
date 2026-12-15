@@ -82,6 +82,7 @@ dependencies {
     implementation "org.bouncycastle:bcprov-jdk18on:1.78.1"   // only its Ed25519/X25519, which a phone's Java lacks (R8 keeps just those)
     implementation "org.apache.sshd:sshd-core:2.12.1"   // an SFTP server, to share the phone with your computers (PhoneShare)
     implementation "org.apache.sshd:sshd-sftp:2.12.1"
+    implementation "org.beanshell:bsh-core:2.0b4"      // runs a script written in Java as it is, with no build (@Script, Interpreter=java)
     implementation "org.slf4j:slf4j-nop:1.7.36"         // (SSHD logs through SLF4J: quietly, on a phone)
     pushImplementation "com.google.firebase:firebase-messaging:24.1.0"   // the push template only
 }
