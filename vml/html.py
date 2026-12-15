@@ -574,6 +574,7 @@ class Page:
         theme = next((self.props[r[0]] for r in self.rows if r[2] == "MenuTheme"), {})
         self.bar_colour = colour(theme.get("Background") or wp.get("Background") or "#ffffff")
         data = {"form": win[3], "names": self.names, "scripts": scripts, "onOpened": wp.get("OnOpened", ""),
+                "onKeyDown": wp.get("OnKeyDown", ""), "onKeyUp": wp.get("OnKeyUp", ""),
                 "design": [int(num(wp.get("Width"), 0)), int(num(wp.get("Height"), 0))],     # the size it was drawn at
                 "fit": str(wp.get("PhoneFit") or "Fit"), "webFit": str(wp.get("WebFit") or "Window"), "linkPass": self.link_pass(wp, scripts), "webAddress": str(wp.get("WebAddress") or ""),
                 "modules": self.modules, "project": self.project_name, "sources": self.sources(),
@@ -3033,6 +3034,17 @@ document.querySelectorAll(".mtop").forEach(t => {
 document.addEventListener("click", ev => { if (!ev.target.closest(".drop")) closeMenus(); });
 document.addEventListener("contextmenu", ev => { if (VML.handlers.some(h => h.event === "OnPointerPressed")) ev.preventDefault(); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeMenus(); });
+// The window's own OnKeyDown and OnKeyUp: any key, wherever the focus is, unless it is being typed into a box.
+// Space and Enter then belong to the window, and aren't also a click on whichever button was touched last.
+for (const [type, handler] of [["keydown", VML.onKeyDown], ["keyup", VML.onKeyUp]]) {
+  if (!VML.onKeyDown && !VML.onKeyUp) break;
+  document.addEventListener(type, ev => {
+    const t = ev.target;
+    if (t && t.matches && (t.matches("input,textarea,select") || t.isContentEditable)) return;
+    if (ev.key === " " || ev.key === "Enter") ev.preventDefault();
+    if (handler) handle(handler, VML.form, keyDetails(ev));
+  });
+}
 
 wire();
 try {
