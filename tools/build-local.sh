@@ -68,6 +68,12 @@ for f in Designer.vmlproj designer.vml databases.vml modules/files.lua modules/p
     test -f "$D/designer/$f" || fail "designer part missing: $f"
 done
 test -f "$D/web/android-template.apk" || fail "the Android template is missing"
+# the template is the phone app's own Java, built ahead (android/make-template.sh): it mustn't be older than that Java
+if git -C "$(dirname "$0")/.." rev-parse --git-dir >/dev/null 2>&1; then
+    src=$(git -C "$(dirname "$0")/.." log -1 --format=%ct -- android/app android/build.gradle 2>/dev/null || echo 0)
+    tpl=$(git -C "$(dirname "$0")/.." log -1 --format=%ct -- vml/web/android-template.apk 2>/dev/null || echo 0)
+    [ "${tpl:-0}" -ge "${src:-0}" ] || fail "the Android template is older than the phone app's source: run android/make-template.sh and commit it"
+fi
 unset QT_QPA_PLATFORM
 echo "    all passed"
 
