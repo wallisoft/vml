@@ -261,6 +261,38 @@ final class Device {
         }).start();
     }
 
+    /**
+     * One web request to a device on the local network (see Lan): body and the answer's body are hex, headers are
+     * lines. The page hears back through vmlFromPhone("lan:" + id, status + "\n" + body + "\n" + headers, problem).
+     */
+    @JavascriptInterface
+    public void lanRequest(final String id, final String method, final String url, final String headers, final String body) {
+        new Thread(() -> {
+            String[] got = Lan.request(method, url, headers, body);
+            activity.tell("lan:" + id, got[0] + "\n" + got[1] + "\n" + got[2], got[3]);
+        }).start();
+    }
+
+    /** What on this network (and this phone's hotspot) has one of these ports open: vmlFromPhone("scan:" + id, JSON, problem). */
+    @JavascriptInterface
+    public void lanScan(final String id, final String ports) {
+        new Thread(() -> {
+            String answer = "", problem = "";
+            try {
+                answer = Lan.scan(Telly.networks(), ports);
+            } catch (Exception e) {
+                problem = e.getMessage() == null || e.getMessage().isEmpty() ? "The network couldn't be looked over." : e.getMessage();
+            }
+            activity.tell("scan:" + id, answer, problem);
+        }).start();
+    }
+
+    /** The arithmetic a device's protocol asks for, hex in and hex out (see Lan.crypt); "" if it can't be done. */
+    @JavascriptInterface
+    public String crypt(String what, String a, String b, String c) {
+        return Lan.crypt(what, a, b, c);
+    }
+
     /** Send a text message (an app exported on its own only). See Texts.send. */
     @JavascriptInterface
     public void smsSend(String id, String number, String text) {

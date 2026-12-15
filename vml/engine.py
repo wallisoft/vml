@@ -3878,7 +3878,9 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
                 handler, answer, problem, origin = self._fetched.get_nowait()
             except Exception:
                 break
-            if handler:
+            if handler and isinstance(answer, tuple):        # (LanRequest, LanScan: the handler's arguments, as they are)
+                self.run_script(handler, *answer, origin=origin)
+            elif handler:
                 self.run_script(handler, answer, problem, origin=origin)
 
     def cmd_PushSend(self, address="", text="", handler=""):
@@ -4261,6 +4263,44 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             origin = self._script_stack[-1] if self._script_stack else None
             QTimer.singleShot(0, lambda: self.run_script(str(handler), "", "Switching a plug needs the phone app.", origin=origin))
         return ""
+
+    def _lan_later(self, work, handler):
+        """Do work() off to one side, and run handler with the arguments it returns (a tuple) when it has."""
+        import queue
+        import threading
+        origin = self._script_stack[-1] if self._script_stack else None
+        if getattr(self, "_fetched", None) is None:
+            self._fetched = queue.Queue()
+            self._fetch_timer = QTimer()
+            self._fetch_timer.setInterval(50)
+            self._fetch_timer.timeout.connect(self._fetch_events)
+        self._fetch_timer.start()
+        threading.Thread(target=lambda: self._fetched.put((str(handler or ""), work(), "", origin)), daemon=True).start()
+        return ""
+
+    def cmd_LanRequest(self, method="GET", url="", headers="", body="", handler="", tag=""):
+        """One web request to a device on the local network, for an app's own driver of a device (in Lua): nothing
+        here knows what any device is. url is the device by its number (http://192.168.1.60/..., or https: its
+        certificate is taken on trust); headers are lines ("Cookie: a=b"); body is hex, and so is the answer's, so
+        that no byte is lost on the way. Redirects aren't followed. The handler (a script, or a Lua function) gets
+        tag (whatever was given, to tell one answer from another), the status ("200"), the body as hex, the
+        answer's headers as lines (names in small letters) and, if it couldn't, why not."""
+        from . import lan
+        return self._lan_later(lambda: (str(tag), *lan.request(str(method), str(url), str(headers), str(body))), handler)
+
+    def cmd_LanScan(self, ports="", handler="", tag=""):
+        """What on this network has one of these ports open ("80" or "80,8080"; on a phone, its own hotspot's
+        network too): the handler gets tag, JSON [{"host": "192.168.1.60", "port": 80}, ...] and, if it couldn't,
+        why not. It takes a few seconds. A driver then asks each one what it is."""
+        from . import lan
+        return self._lan_later(lambda: (str(tag), *lan.scan(str(ports))), handler)
+
+    def cmd_Crypt(self, what="", a="", b="", c=""):
+        """The arithmetic a device's protocol asks for, hex in and hex out, at once; "" if it can't be done. what:
+        "sha1", "sha256", "md5" (a: the data); "hmac-sha256" (a: the key, b: the data); "aes-cbc-encrypt",
+        "aes-cbc-decrypt" (a: the key, b: the iv, c: the data, padded as PKCS7); "random" (a: how many bytes)."""
+        from . import lan
+        return lan.crypt(str(what), str(a), str(b), str(c))
 
     def cmd_WatchSound(self, handler="", sensitivity="5"):
         """Listen through the phone's microphone for a sound that stands out from the room (a grunt, a clap, a

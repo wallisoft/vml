@@ -1888,6 +1888,30 @@ const commands = {
     else if (handler) setTimeout(() => run(handler, ["", "Switching a plug needs the phone app."]), 0);
     return "";
   },
+  // LanRequest(method, url, headers, body, handler, tag): one web request to a device on the local network, from the
+  // phone itself (a page can't: browsers don't let one talk to the network it is on). For an app's own driver of a
+  // device, in Lua: nothing here knows what any device is. url is the device by its number (http://192.168.1.60/...,
+  // or https: its certificate is taken on trust); headers are lines ("Cookie: a=b"); body is hex, and so is the
+  // answer's, so that no byte is lost on the way. Redirects aren't followed. The handler (a script, or a Lua
+  // function) gets tag (whatever was given, to tell one answer from another), the status ("200"), the body as hex,
+  // the answer's headers as lines (names in small letters) and, if it couldn't, why not.
+  LanRequest(method = "GET", url = "", headers = "", body = "", handler = "", tag = "") {
+    if (DEV && DEV.lanRequest) { const id = String(++asked); if (handler) lanWaiting[id] = [handler, String(tag)]; DEV.lanRequest(id, String(method), String(url), String(headers), String(body)); }
+    else if (handler) setTimeout(() => run(handler, [String(tag), "", "", "", "Reaching a device on the network needs the phone app."]), 0);
+    return "";
+  },
+  // LanScan(ports, handler, tag): what on this network (and the phone's own hotspot) has one of these ports open
+  // ("80" or "80,8080"): the handler gets tag, JSON [{"host": "192.168.1.60", "port": 80}, ...] and, if it couldn't,
+  // why not. It takes a few seconds. A driver then asks each one what it is.
+  LanScan(ports = "", handler = "", tag = "") {
+    if (DEV && DEV.lanScan) { const id = String(++asked); if (handler) lanWaiting[id] = [handler, String(tag)]; DEV.lanScan(id, String(ports)); }
+    else if (handler) setTimeout(() => run(handler, [String(tag), "", "Looking over the network needs the phone app."]), 0);
+    return "";
+  },
+  // Crypt(what, a, b, c): the arithmetic a device's protocol asks for, hex in and hex out, at once; "" if it can't
+  // be done. "sha1" / "sha256" / "md5" (data); "hmac-sha256" (key, data); "aes-cbc-encrypt" / "aes-cbc-decrypt"
+  // (key, iv, data: padded as PKCS7); "random" (how many bytes).
+  Crypt(what = "", a = "", b = "", c = "") { return DEV && DEV.crypt ? String(DEV.crypt(String(what), String(a), String(b), String(c)) || "") : ""; },
   // WatchSound(handler, sensitivity): listen for a sound that stands out from the room (a grunt, a clap, a call):
   // each one runs handler with "sound" and how loud it was (0 to 100); or with "error", 0 and what went wrong.
   // sensitivity is 1 (only a loud one) to 10 (a quiet one will do). A sound that goes on for seconds is taken to be
@@ -2035,7 +2059,16 @@ window.vmlAway = () => {                                   // the app has left t
   if (watching) { const [handler] = watching.asked; stopWatching(); run(handler, ["error", "0", "Watching stopped while the app was away."]); }
   if (hearing) { const [handler] = hearing.asked; stopHearing(); run(handler, ["error", "0", "Listening stopped while the app was away."]); }
 };
+const lanWaiting = {};                                    // LanRequest and LanScan: id -> [handler, tag]
 window.vmlFromPhone = (what, a = "", b = "") => {         // the phone app answering something that takes a while
+  if (what.startsWith("lan:") || what.startsWith("scan:")) {
+    const id = what.slice(what.indexOf(":") + 1), w = lanWaiting[id];
+    delete lanWaiting[id];
+    if (!w) return;
+    if (what.startsWith("scan:")) return void run(w[0], [w[1], a, b]);
+    const i = a.indexOf("\n"), j = i < 0 ? -1 : a.indexOf("\n", i + 1);
+    return void run(w[0], [w[1], i < 0 ? a : a.slice(0, i), j < 0 ? "" : a.slice(i + 1, j), j < 0 ? "" : a.slice(j + 1), b]);
+  }
   if (what === "listen" && heard) { const h = heard; heard = ""; run(h, [a, b]); }
   if (what === "bluetooth" && paired) { const h = paired; paired = ""; run(h, [a, b]); }
   if (what === "watching" && watched_) { const h = watched_; watched_ = ""; run(h, [a, b]); }

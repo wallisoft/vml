@@ -944,6 +944,12 @@ Open a debugger on another running Visualised app (by its pid; none: choose from
 
 Empty a ListBox or ComboBox.
 
+### Crypt
+
+`Vml("Crypt", [what], [a], [b], [c])`
+
+The arithmetic a device's protocol asks for, hex in and hex out, at once; "" if it can't be done. what: "sha1", "sha256", "md5" (a: the data); "hmac-sha256" (a: the key, b: the data); "aes-cbc-encrypt", "aes-cbc-decrypt" (a: the key, b: the iv, c: the data, padded as PKCS7); "random" (a: how many bytes).
+
 ### DebugApps
 
 `Vml("DebugApps")`
@@ -1107,6 +1113,18 @@ WatchSound hears nothing for this many milliseconds from now: call it just befor
 `Vml("ItemCount", name)`
 
 How many items a ListBox or ComboBox holds.
+
+### LanRequest
+
+`Vml("LanRequest", [method], [url], [headers], [body], [handler], [tag])`
+
+One web request to a device on the local network, for an app's own driver of a device (in Lua): nothing here knows what any device is. url is the device by its number (http://192.168.1.60/..., or https: its certificate is taken on trust); headers are lines ("Cookie: a=b"); body is hex, and so is the answer's, so that no byte is lost on the way. Redirects aren't followed. The handler (a script, or a Lua function) gets tag (whatever was given, to tell one answer from another), the status ("200"), the body as hex, the answer's headers as lines (names in small letters) and, if it couldn't, why not.
+
+### LanScan
+
+`Vml("LanScan", [ports], [handler], [tag])`
+
+What on this network has one of these ports open ("80" or "80,8080"; on a phone, its own hotspot's network too): the handler gets tag, JSON [{"host": "192.168.1.60", "port": 80}, ...] and, if it couldn't, why not. It takes a few seconds. A driver then asks each one what it is.
 
 ### LaunchedAtBoot
 
