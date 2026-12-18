@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Put the TinySMS app Bob last built on tiny-sms.uk, as the download.
+
+    python3 tools/tinysms/publish.py VERSION
+
+Refuses an app that isn't VERSION (build Android first). Copies it to tw1 and checks what the site then serves.
+"""
+import hashlib, subprocess, sys, urllib.request, zipfile
+from pathlib import Path
+
+APK = Path.home() / ".cache/bob/TinySMS/Android/TinySMS.apk"
+HOST = "tw1"
+WHERE = "/var/www/html/tiny-sms.uk/public_html/downloads/TinySMS.apk"
+URL = "https://tiny-sms.uk/downloads/TinySMS.apk"
+
+
+def main(argv):
+    if len(argv) != 1:
+        print(__doc__); return 2
+    version = argv[0]
+    if not APK.is_file():
+        print(f"There's no app to offer yet ({APK}): build Android first."); return 1
+    with zipfile.ZipFile(APK) as z:
+        if version.encode("utf-16-le") not in z.read("AndroidManifest.xml"):
+            print(f"The app Bob last built isn't {version}: build Android, then press this again."); return 1
+    mine = hashlib.sha256(APK.read_bytes()).hexdigest()
+    for cmd in (["scp", "-q", str(APK), f"{HOST}:/tmp/TinySMS.apk"],
+                ["ssh", HOST, f"sudo install -o www-data -g www-data -m 644 /tmp/TinySMS.apk {WHERE} && rm /tmp/TinySMS.apk"]):
+        done = subprocess.run(cmd, capture_output=True, text=True)
+        if done.returncode != 0:
+            print("It didn't get there: " + (done.stderr or done.stdout).strip()[-300:]); return 1
+    with urllib.request.urlopen(URL + "?v=" + version, timeout=30) as r:
+        theirs = hashlib.sha256(r.read()).hexdigest()
+    if theirs != mine:
+        print(f"Copied, but {URL} isn't serving it (a cache?)."); return 1
+    print(f"TinySMS {version} ({APK.stat().st_size // 1024} KB) is at {URL}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

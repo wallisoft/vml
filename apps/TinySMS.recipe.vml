@@ -8,3 +8,10 @@ Version=TinySMS.vml:Version
 Machine=here
 Kind=apk
 Form=apps/TinySMS.vml
+
+# The download on tiny-sms.uk: the app the Android card last built. Build Android first; this refuses to
+# offer an app that isn't this version.
+@Build Website
+Machine=here
+Kind=command
+Run=python3 tools/tinysms/publish.py {version}
