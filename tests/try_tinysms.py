@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Try TinySMS as a phone would run it, with no phone and no server.
 
-    python3 tests/try_tinysms.py [signin|work|paused|down] [--shot FILE.png]
+    python3 tests/try_tinysms.py [signin|work|paused|down|google] [--shot FILE.png]
 
 Builds the Android app, takes its page out, and puts behind it a pretend phone (texts "sent" at once, one text
 arriving) and a pretend server (sign-in, two texts waiting, then nothing). Prints what the app asked of each and
@@ -19,6 +19,9 @@ window.VisualisedDevice={
  info(){return JSON.stringify({platform:"android-app",app:true,model:"SM-A065F",android:"14",battery:88,online:true})},
  fetch(id,u,b){ let q={}; try{q=JSON.parse(b)}catch(e){} let a={ok:true};
    note("SERVER "+(q.event||q.action)+(q.message_id?" #"+q.message_id+" "+q.status:"")+(q.from_number?" from "+q.from_number+" ["+q.body+"]":"")+(q.version?" ("+q.version+")":""));
+   if(q.action=="start") a={ok:true,url:"https://tiny-web.uk/api/oauth.php?go=c1",code:"c1",secret:"s1",wait:600};
+   if(q.action=="poll") a={ok:true,done:true,user:{provider:"google",email:"someone@gmail.com",name:"Some One"},token:"tok.en"};
+   if(q.event=="register"&&q.oauth_token) note("SERVER given the sign-in token: "+q.oauth_token);
    if(MODE=="down"&&q.event=="next"){ return setTimeout(()=>window.vmlFromPhone("fetch:"+id,"","No connection"),40) }
    if(q.event=="register") a={ok:true,device_key:"k1",poll:10,username:"sms@tinymail.uk",plan:"pro",linked:true};
    if(q.event=="next"){ const m=waiting.shift(); a=m?Object.assign({ok:true,more:waiting.length},m):{ok:true,id:0} }
@@ -28,21 +31,22 @@ window.VisualisedDevice={
  pushWatch(f){ if(f) setTimeout(()=>window.vmlFromPhone("push","token","tok123"),60) },
  readContacts(id){ setTimeout(()=>window.vmlFromPhone("contacts:"+id,"[]",""),30) },
  lookupNames(id,n){ setTimeout(()=>window.vmlFromPhone("names:"+id,"{}",""),30) },
- keepAwake(){},vibrate(){},notify(){},log(){} };
+ open(u){note("PHONE opens "+u)}, keepAwake(){},vibrate(){},notify(){},log(){} };
 console.error=(...a)=>{note("CONSOLE "+a.join(" ").slice(0,300))};
 function shown(){return [...document.querySelectorAll("*")].filter(x=>x.children.length==0&&x.offsetParent&&(x.textContent.trim()||x.placeholder))}
 function tap(t){const e=shown().filter(x=>x.textContent.trim().startsWith(t)).pop(); if(e)e.click(); else note("NOTHING CALLED "+t)}
 function type(n,v){const i=[...document.querySelectorAll("input,textarea")].filter(x=>x.offsetParent)[n]; if(!i)return note("NO BOX "+n); i.value=v;i.dispatchEvent(new Event("input",{bubbles:true}));i.dispatchEvent(new Event("change",{bubbles:true}))}
 function snap(l){note("== "+l+": "+shown().map(x=>(x.textContent.trim()||"["+x.placeholder+"]").replace(/\n/g," / ").slice(0,90)).join(" | "))}
 let steps=[null,null,()=>snap("first"),];
-if(MODE!="signin") steps=steps.concat([()=>{type(0,"sms@tinymail.uk");type(1,"secret")},()=>tap("Sign in"),null,null,null,null,
+if(MODE=="google") steps=steps.concat([()=>tap("Google"),null,null,null,null,null,null,null,null,null,null,null,()=>snap("after")]);
+else if(MODE!="signin") steps=steps.concat([()=>{type(0,"sms@tinymail.uk");type(1,"secret")},()=>tap("Sign in"),null,null,null,null,
   ()=>window.vmlFromPhone("sms","+447700900999","On it, thanks"),null,null,()=>{ if(MODE=="paused") tap("Pause") },null,()=>snap("after")]);
 window.addEventListener("load",()=>{let i=0;const go=()=>{ if(i<steps.length){const s=steps[i++]; try{s&&s()}catch(e){note("STEP ERROR "+e)} setTimeout(go,350)}
   else{const p=document.createElement("pre");p.id="RESULT";p.style.display="none";p.textContent=window.__notes.join("\n");document.body.appendChild(p)}};setTimeout(go,300)});
 </script>"""
 
 def main(argv):
-    mode = next((a for a in argv if a in ("signin", "work", "paused", "down")), "work")
+    mode = next((a for a in argv if a in ("signin", "work", "paused", "down", "google")), "work")
     work = HERE / "try-out"; work.mkdir(exist_ok=True)
     apk = work / "tinysms.apk"
     made = subprocess.run([sys.executable, "-m", "vml", "apk", str(HERE / "apps" / "TinySMS.vml"), str(apk)], cwd=HERE, capture_output=True, text=True)

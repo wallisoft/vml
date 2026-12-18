@@ -39,7 +39,7 @@
 
 @Window TinySMS
 Title=TinySMS
-Version=2.8
+Version=2.9
 Width=360
 Height=640
 OnOpened=Start
@@ -164,13 +164,59 @@ FontSize=17
 FontWeight=Bold
 CornerRadius=12
 
+@TextBlock lblOr
+Parent=c
+Canvas.Left=12
+Canvas.Top=316
+IsVisible=false
+Width=336
+Height=16
+FontSize=12
+Foreground=#64748B
+TextAlignment=Center
+Text=or sign in with the Google or GitHub account that has your tiny-web email
+
+@Button btnGoogle
+Parent=c
+Canvas.Left=12
+Canvas.Top=338
+IsVisible=false
+Width=164
+Height=44
+Content=Google
+OnClick=DoGoogle
+Background=#FFFFFF
+Foreground=#0F172A
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
+@Button btnGitHub
+Parent=c
+Canvas.Left=184
+Canvas.Top=338
+IsVisible=false
+Width=164
+Height=44
+Content=GitHub
+OnClick=DoGitHub
+Background=#FFFFFF
+Foreground=#0F172A
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
 @TextBlock lblHelp
 Parent=c
 Canvas.Left=16
-Canvas.Top=324
+Canvas.Top=394
 IsVisible=false
 Width=328
-Height=220
+Height=170
 TextWrapping=Wrap
 FontSize=14
 Foreground=#475569
@@ -462,7 +508,7 @@ Interpreter=lua
 <<LUA
 json = require("dkjson")
 API = "https://tiny-web.uk/api/device.php"
-VERSION = "2.8"          -- keep with the Window's Version above: shown at the top, and told to the server
+VERSION = "2.9"          -- keep with the Window's Version above: shown at the top, and told to the server
 CONSOLE = "https://tiny-web.uk/api/console.php"
 Role = "gateway"         -- or "console": a computer or a browser, which sends through the gateway and never is one
 Current = nil           -- the console: the number whose conversation is showing
@@ -519,7 +565,7 @@ function Masked(number)
 end
 
 -- The two pages: the sign-in fields, and the working log with its buttons. Shown by turning their controls on or off.
-PAGES = { signin = { "txtUser", "txtPass", "btnSignIn", "lblHelp" }, work = { "lblSent", "capSent", "lblReplies", "capReplies", "lblFailed", "capFailed", "capLog", "lblLog", "btnPause", "btnSignOut", "lblFoot" },
+PAGES = { signin = { "txtUser", "txtPass", "btnSignIn", "lblOr", "btnGoogle", "btnGitHub", "lblHelp" }, work = { "lblSent", "capSent", "lblReplies", "capReplies", "lblFailed", "capFailed", "capLog", "lblLog", "btnPause", "btnSignOut", "lblFoot" },
           console = { "lstConv", "lblThread", "txtTo", "btnName", "txtMsg", "btnSend", "btnConsoleOut" } }
 function Page(name)
   for page, controls in pairs(PAGES) do
@@ -630,6 +676,34 @@ if Role == "console" then              -- a computer or a browser: a console key
   return Console("login", { username = user, password = pass, label = info.platform or "computer" }, "ConsoleIn")
 end
 Server("register", { username = user, password = pass, want_key = true, model = info.model, android_ver = info.android }, "SignedIn")
+LUA
+
+@Script DoGoogle
+Interpreter=lua
+<<LUA
+State("Signing in: finish in the browser, then come back here.")
+Vml("SignIn", "google", "SignedInWith")
+LUA
+
+@Script DoGitHub
+Interpreter=lua
+<<LUA
+State("Signing in: finish in the browser, then come back here.")
+Vml("SignIn", "github", "SignedInWith")
+LUA
+
+# Google or GitHub has said who this is: the server finds the tiny-web account with that email.
+@Script SignedInWith
+Interpreter=lua
+<<LUA
+local who = json.decode(args[1] or "")
+if type(who) ~= "table" or not who.token then return State("Not signed in: " .. tostring(args[2] ~= "" and args[2] or "nothing came back")) end
+local info = json.decode(Vml("DeviceInfo")) or {}
+State("Signing in...")
+if Role == "console" then
+  return Console("login", { oauth_token = who.token, label = info.platform or "computer" }, "ConsoleIn")
+end
+Server("register", { oauth_token = who.token, want_key = true, model = info.model, android_ver = info.android }, "SignedIn")
 LUA
 
 @Script SignedIn
