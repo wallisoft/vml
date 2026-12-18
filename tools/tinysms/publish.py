@@ -5,7 +5,7 @@
 
 Refuses an app that isn't VERSION (build Android first). Copies it to tw1 and checks what the site then serves.
 """
-import hashlib, subprocess, sys, urllib.request, zipfile
+import hashlib, subprocess, sys, zipfile
 from pathlib import Path
 
 APK = Path.home() / ".cache/bob/TinySMS/Android/TinySMS.apk"
@@ -29,8 +29,8 @@ def main(argv):
         done = subprocess.run(cmd, capture_output=True, text=True)
         if done.returncode != 0:
             print("It didn't get there: " + (done.stderr or done.stdout).strip()[-300:]); return 1
-    with urllib.request.urlopen(URL + "?v=" + version, timeout=30) as r:
-        theirs = hashlib.sha256(r.read()).hexdigest()
+    got = subprocess.run(["curl", "-fsS", "--max-time", "60", URL + "?v=" + version], capture_output=True)   # (the site turns Python's own fetch away)
+    theirs = hashlib.sha256(got.stdout).hexdigest()
     if theirs != mine:
         print(f"Copied, but {URL} isn't serving it (a cache?)."); return 1
     print(f"TinySMS {version} ({APK.stat().st_size // 1024} KB) is at {URL}")
