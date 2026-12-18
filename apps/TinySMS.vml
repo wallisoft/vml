@@ -39,7 +39,7 @@
 
 @Window TinySMS
 Title=TinySMS
-Version=2.9
+Version=2.10
 Width=360
 Height=640
 OnOpened=Start
@@ -508,7 +508,7 @@ Interpreter=lua
 <<LUA
 json = require("dkjson")
 API = "https://tiny-web.uk/api/device.php"
-VERSION = "2.9"          -- keep with the Window's Version above: shown at the top, and told to the server
+VERSION = "2.10"         -- keep with the Window's Version above: shown at the top, and told to the server
 CONSOLE = "https://tiny-web.uk/api/console.php"
 Role = "gateway"         -- or "console": a computer or a browser, which sends through the gateway and never is one
 Current = nil           -- the console: the number whose conversation is showing

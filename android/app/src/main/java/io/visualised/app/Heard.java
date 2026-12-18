@@ -22,6 +22,7 @@ import java.util.Set;
 public class Heard extends NotificationListenerService {
     static final Set<String> APPS = new HashSet<>(Arrays.asList(
             "com.google.android.apps.messaging", "com.samsung.android.messaging"));
+    static final long FRESH_MS = 5 * 60 * 1000L;          // a message older than this is not news
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
@@ -34,10 +35,14 @@ public class Heard extends NotificationListenerService {
         }
         Bundle x = n.extras;
         String from = null, text = null;
+        long when = n.when;                               // when the message came, as its notice tells it
         Parcelable[] said = x.getParcelableArray(Notification.EXTRA_MESSAGES);
         if (said != null && said.length > 0 && said[said.length - 1] instanceof Bundle) {
             Bundle last = (Bundle) said[said.length - 1];     // the newest message in the conversation
             CharSequence t = last.getCharSequence("text");
+            if (last.getLong("time") > 0) {
+                when = last.getLong("time");
+            }
             text = t == null ? null : t.toString();
             Person who = last.getParcelable("sender_person");
             CharSequence name = last.getCharSequence("sender");
@@ -62,6 +67,9 @@ public class Heard extends NotificationListenerService {
         if (from == null || text == null) {
             return;
         }
+        if (when > 0 && System.currentTimeMillis() - when > FRESH_MS) {
+            return;                                       // an old notice shown again (the messaging app re-posts
+        }                                                 // its unread ones when a new text lands): not passed on
         Inbox.arrived(this, "messages", from, text);
     }
 
