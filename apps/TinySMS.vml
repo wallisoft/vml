@@ -39,7 +39,7 @@
 
 @Window TinySMS
 Title=TinySMS
-Version=2.7
+Version=2.8
 Width=360
 Height=640
 OnOpened=Start
@@ -54,94 +54,247 @@ Background=#0F766E
 Parent=TinySMS
 Width=360
 Height=640
-Background=#FFFFFF
+Background=#F1F5F9
+
+# --- the top: what this is, which version, and whose account ------------------
+@TextBlock hdr
+Parent=c
+Canvas.Left=0
+Canvas.Top=0
+Width=360
+Height=56
+Background=#0F766E
+Text=
 
 @TextBlock lblTitle
 Parent=c
-Canvas.Left=12
-Canvas.Top=8
-Width=336
+Canvas.Left=16
+Canvas.Top=14
+Width=150
 Height=30
-FontSize=22
+FontSize=21
 FontWeight=Bold
+Foreground=#FFFFFF
 Text=TinySMS
 
+@TextBlock lblVer
+Parent=c
+Canvas.Left=104
+Canvas.Top=23
+Width=60
+Height=18
+FontSize=12
+Foreground=#99F6E4
+Text=
+
+@TextBlock lblWho
+Parent=c
+Canvas.Left=170
+Canvas.Top=21
+Width=174
+Height=20
+FontSize=13
+Foreground=#CCFBF1
+TextAlignment=Right
+Text=
+
+# --- how it is doing, in a card that takes the colour of the news -------------
 @TextBlock lblState
 Parent=c
 Canvas.Left=12
-Canvas.Top=42
+Canvas.Top=68
+IsVisible=false
 Width=336
-Height=56
-FontSize=17
-TextWrapping=Wrap
+Height=66
+FontSize=15
+FontWeight=SemiBold
+Foreground=#0F172A
 Text=
+Background=#FFFFFF
+CornerRadius=12
+BorderBrush=#E2E8F0
+BorderThickness=1
+Padding=12
+TextWrapping=Wrap
 
 # --- signing in: once, with the tiny-web account -----------------------------
-
 @TextBox txtUser
 Parent=c
 Canvas.Left=12
-Canvas.Top=104
+Canvas.Top=146
 IsVisible=false
 Width=336
-Height=40
+Height=46
 Watermark=Username or email
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=10
+FontSize=16
 
 @TextBox txtPass
 Parent=c
 Canvas.Left=12
-Canvas.Top=152
+Canvas.Top=200
 IsVisible=false
 Width=336
-Height=40
+Height=46
 IsPassword=true
 Watermark=Password
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=10
+FontSize=16
 
 @Button btnSignIn
-Parent=c
-Canvas.Left=12
-Canvas.Top=202
-IsVisible=false
-Width=336
-Height=44
-Content=Sign in and start
-OnClick=DoSignIn
-
-@TextBlock lblHelp
 Parent=c
 Canvas.Left=12
 Canvas.Top=258
 IsVisible=false
 Width=336
-Height=200
+Height=50
+Content=Sign in and start
+OnClick=DoSignIn
+Background=#0F766E
+Foreground=#FFFFFF
+FontSize=17
+FontWeight=Bold
+CornerRadius=12
+
+@TextBlock lblHelp
+Parent=c
+Canvas.Left=16
+Canvas.Top=324
+IsVisible=false
+Width=328
+Height=220
 TextWrapping=Wrap
-Foreground=#4B5563
+FontSize=14
+Foreground=#475569
 Text=Your tiny-web account: no account yet? Sign up at tiny-web.uk, then come back. The phone will ask to send and receive texts: say yes to both, or it can't do its job. Your password goes to tiny-web.uk once and isn't kept on the phone.
 
-# --- working: what it has done, and the buttons to stop it ------------------
-
-@TextBlock lblCounts
+# --- working: three counts, what it has done, and the buttons to stop it ------
+@TextBlock lblSent
 Parent=c
 Canvas.Left=12
-Canvas.Top=104
+Canvas.Top=146
 IsVisible=false
-Width=336
-Height=24
-Foreground=#0F766E
+Width=106
+Height=66
+FontSize=24
 FontWeight=Bold
-Text=
+Foreground=#0F766E
+TextAlignment=Center
+Background=#FFFFFF
+CornerRadius=12
+BorderBrush=#E2E8F0
+BorderThickness=1
+Padding=6
+Text=0
+
+@TextBlock capSent
+Parent=c
+Canvas.Left=12
+Canvas.Top=190
+IsVisible=false
+Width=106
+Height=16
+FontSize=11
+Foreground=#64748B
+TextAlignment=Center
+Text=sent
+
+@TextBlock lblReplies
+Parent=c
+Canvas.Left=127
+Canvas.Top=146
+IsVisible=false
+Width=106
+Height=66
+FontSize=24
+FontWeight=Bold
+Foreground=#0F766E
+TextAlignment=Center
+Background=#FFFFFF
+CornerRadius=12
+BorderBrush=#E2E8F0
+BorderThickness=1
+Padding=6
+Text=0
+
+@TextBlock capReplies
+Parent=c
+Canvas.Left=127
+Canvas.Top=190
+IsVisible=false
+Width=106
+Height=16
+FontSize=11
+Foreground=#64748B
+TextAlignment=Center
+Text=replies
+
+@TextBlock lblFailed
+Parent=c
+Canvas.Left=242
+Canvas.Top=146
+IsVisible=false
+Width=106
+Height=66
+FontSize=24
+FontWeight=Bold
+Foreground=#0F766E
+TextAlignment=Center
+Background=#FFFFFF
+CornerRadius=12
+BorderBrush=#E2E8F0
+BorderThickness=1
+Padding=6
+Text=0
+
+@TextBlock capFailed
+Parent=c
+Canvas.Left=242
+Canvas.Top=190
+IsVisible=false
+Width=106
+Height=16
+FontSize=11
+Foreground=#64748B
+TextAlignment=Center
+Text=not sent
+
+@TextBlock capLog
+Parent=c
+Canvas.Left=16
+Canvas.Top=224
+IsVisible=false
+Width=200
+Height=16
+FontSize=11
+FontWeight=Bold
+Foreground=#64748B
+Text=WHAT IT HAS DONE
 
 @TextBlock lblLog
 Parent=c
 Canvas.Left=12
-Canvas.Top=134
+Canvas.Top=244
 IsVisible=false
 Width=336
-Height=380
-TextWrapping=Wrap
-FontSize=14
-Foreground=#374151
+Height=268
+FontSize=13
+Foreground=#334155
 Text=
+Background=#FFFFFF
+CornerRadius=12
+BorderBrush=#E2E8F0
+BorderThickness=1
+Padding=12
+TextWrapping=Wrap
 
 @Button btnPause
 Parent=c
@@ -149,9 +302,16 @@ Canvas.Left=12
 Canvas.Top=524
 IsVisible=false
 Width=164
-Height=44
+Height=48
 Content=Pause sending
 OnClick=DoPause
+Background=#FFFFFF
+Foreground=#0F766E
+BorderBrush=#0F766E
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
 
 @Button btnSignOut
 Parent=c
@@ -159,80 +319,131 @@ Canvas.Left=184
 Canvas.Top=524
 IsVisible=false
 Width=164
-Height=44
+Height=48
 Content=Sign out
 OnClick=DoSignOut
+Background=#FFFFFF
+Foreground=#475569
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
+@TextBlock lblFoot
+Parent=c
+Canvas.Left=12
+Canvas.Top=586
+IsVisible=false
+Width=336
+Height=34
+FontSize=12
+Foreground=#94A3B8
+TextAlignment=Center
+TextWrapping=Wrap
+Text=Keeps working with the screen off. Leave it on charge and on Wi-Fi.
 
 # --- the console (computer or browser): conversations, one thread, and a text to send
-
 @ListBox lstConv
 Parent=c
 Canvas.Left=12
-Canvas.Top=104
+Canvas.Top=146
 IsVisible=false
 Width=336
-Height=120
+Height=110
 SelectionChanged=PickConv
+Background=#FFFFFF
 
 @TextBlock lblThread
 Parent=c
 Canvas.Left=12
-Canvas.Top=232
+Canvas.Top=264
 IsVisible=false
 Width=336
-Height=250
-TextWrapping=Wrap
+Height=212
 FontSize=14
-Foreground=#374151
+Foreground=#334155
 Text=
+Background=#FFFFFF
+CornerRadius=12
+BorderBrush=#E2E8F0
+BorderThickness=1
+Padding=12
+TextWrapping=Wrap
 
 @TextBox txtTo
 Parent=c
 Canvas.Left=12
-Canvas.Top=490
+Canvas.Top=486
 IsVisible=false
 Width=252
-Height=36
+Height=40
 Watermark=Number, or a name from your phone
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=8
+FontSize=14
 
 @Button btnName
 Parent=c
 Canvas.Left=272
-Canvas.Top=490
+Canvas.Top=486
 IsVisible=false
 Width=76
-Height=36
+Height=40
 Content=Name
 OnClick=DoName
+Background=#FFFFFF
+Foreground=#475569
+BorderBrush=#CBD5E1
+BorderThickness=1
+CornerRadius=10
 
 @TextBox txtMsg
 Parent=c
 Canvas.Left=12
-Canvas.Top=532
+Canvas.Top=534
 IsVisible=false
 Width=252
-Height=40
+Height=44
 Watermark=Message
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=8
+FontSize=15
 
 @Button btnSend
 Parent=c
 Canvas.Left=272
-Canvas.Top=532
+Canvas.Top=534
 IsVisible=false
 Width=76
-Height=40
+Height=44
 Content=Send
 OnClick=DoSend
+Background=#0F766E
+Foreground=#FFFFFF
+FontWeight=Bold
+CornerRadius=10
 
 @Button btnConsoleOut
 Parent=c
 Canvas.Left=12
-Canvas.Top=584
+Canvas.Top=590
 IsVisible=false
 Width=336
-Height=36
+Height=38
 Content=Sign out of this computer
 OnClick=DoConsoleOut
+Background=#FFFFFF
+Foreground=#475569
+BorderBrush=#CBD5E1
+BorderThickness=1
+CornerRadius=10
 
 # --- every minute (or what the server says) it asks for anything waiting -----
 
@@ -251,7 +462,7 @@ Interpreter=lua
 <<LUA
 json = require("dkjson")
 API = "https://tiny-web.uk/api/device.php"
-VERSION = "2.7"          -- keep with the Window's Version above: shown at the top, and told to the server
+VERSION = "2.8"          -- keep with the Window's Version above: shown at the top, and told to the server
 CONSOLE = "https://tiny-web.uk/api/console.php"
 Role = "gateway"         -- or "console": a computer or a browser, which sends through the gateway and never is one
 Current = nil           -- the console: the number whose conversation is showing
@@ -270,7 +481,22 @@ Asked = 0               -- when RunInBackground was last asked (it lasts six hou
 function Kept(key) return Vml("GetSetting", key) end
 function KeptTable(key) local t = json.decode(Kept(key) or ""); return type(t) == "table" and t or {} end
 function LastNumbers() return KeptTable("last_numbers") end
-function State(text) Vml("SetProperty", "lblState", "Text", text) end
+-- How it is doing: the words, in a card coloured by the kind of news (good, waiting, bad, or just said).
+LOOKS = { good = { "#ECFDF5", "#065F46", "#A7F3D0" }, wait = { "#FFFBEB", "#92400E", "#FDE68A" },
+          bad = { "#FEF2F2", "#991B1B", "#FECACA" }, plain = { "#FFFFFF", "#0F172A", "#E2E8F0" } }
+function State(text)
+  text = tostring(text or "")
+  local look = "plain"
+  if text:find("^Working") or text:find("^Signed in") then look = "good"
+  elseif text:find("^Paused") or text:find("^Sending") or text:find("^Finding") or text:find("^Signing in") or text:find("Looking for") then look = "wait"
+  elseif text:find("^Can't") or text:find("^Not ") or text:find("doesn't know") or text:find("wasn't found") or text:find("gave this phone no key") then look = "bad" end
+  local l = LOOKS[look]
+  Vml("SetProperty", "lblState", "Text", text)
+  Vml("SetProperty", "lblState", "IsVisible", tostring(text ~= ""))
+  Vml("SetProperty", "lblState", "Background", l[1])
+  Vml("SetProperty", "lblState", "Foreground", l[2])
+  Vml("SetProperty", "lblState", "BorderBrush", l[3])
+end
 function Now() return os.date("%H:%M") end
 
 function Note(text)
@@ -280,7 +506,10 @@ function Note(text)
 end
 
 function Counts()
-  Vml("SetProperty", "lblCounts", "Text", "Sent " .. Sent .. "  ·  replies " .. Replies .. (Failed > 0 and ("  ·  failed " .. Failed) or ""))
+  Vml("SetProperty", "lblSent", "Text", tostring(Sent))
+  Vml("SetProperty", "lblReplies", "Text", tostring(Replies))
+  Vml("SetProperty", "lblFailed", "Text", tostring(Failed))
+  Vml("SetProperty", "lblFailed", "Foreground", Failed > 0 and "#B91C1C" or "#94A3B8")
 end
 
 -- 07700 900123 -> ***0123: the log shows enough to recognise a number, not the whole of it
@@ -290,7 +519,7 @@ function Masked(number)
 end
 
 -- The two pages: the sign-in fields, and the working log with its buttons. Shown by turning their controls on or off.
-PAGES = { signin = { "txtUser", "txtPass", "btnSignIn", "lblHelp" }, work = { "lblCounts", "lblLog", "btnPause", "btnSignOut" },
+PAGES = { signin = { "txtUser", "txtPass", "btnSignIn", "lblHelp" }, work = { "lblSent", "capSent", "lblReplies", "capReplies", "lblFailed", "capFailed", "capLog", "lblLog", "btnPause", "btnSignOut", "lblFoot" },
           console = { "lstConv", "lblThread", "txtTo", "btnName", "txtMsg", "btnSend", "btnConsoleOut" } }
 function Page(name)
   for page, controls in pairs(PAGES) do
@@ -326,6 +555,7 @@ end
 
 function Begin()
   Page("work")
+  Vml("SetProperty", "lblWho", "Text", Kept("who") or "")
   Counts()
   local poll = PollEvery()
   Vml("SetProperty", "tmr", "IsEnabled", "true")
@@ -349,6 +579,7 @@ end
 
 function BeginConsole()
   Page("console")
+  Vml("SetProperty", "lblWho", "Text", Kept("console_who") or "")
   Vml("SetProperty", "tmr", "Interval", "10000")
   Vml("SetProperty", "tmr", "IsEnabled", "true")
   LastChanges = nil
@@ -356,7 +587,7 @@ function BeginConsole()
   Vml("RunScript", "Refresh")
 end
 
-Vml("SetProperty", "lblTitle", "Text", "TinySMS " .. VERSION)
+Vml("SetProperty", "lblVer", "Text", "v" .. VERSION)
 
 -- The first time: a name for this phone that stays the same (the server knows it by this).
 if Kept("device_id") == "" then
@@ -437,6 +668,7 @@ Vml("SetSetting", "device_key", "")
 Lines = {}
 Vml("SetProperty", "lblLog", "Text", "")
 Page("signin")
+Vml("SetProperty", "lblWho", "Text", "")
 State("Signed out. Texts emailed to you will wait until a phone signs in.")
 LUA
 
@@ -445,6 +677,8 @@ Interpreter=lua
 <<LUA
 Paused = not Paused
 Vml("SetProperty", "btnPause", "Content", Paused and "Carry on sending" or "Pause sending")
+Vml("SetProperty", "btnPause", "Background", Paused and "#0F766E" or "#FFFFFF")
+Vml("SetProperty", "btnPause", "Foreground", Paused and "#FFFFFF" or "#0F766E")
 State(Paused and "Paused: texts wait on the server. Replies still come through." or "Working: texts sent by email go out from this phone.")
 Note(Paused and "Paused." or "Carrying on.")
 if not Paused then Vml("RunScript", "Poll") end
