@@ -39,7 +39,7 @@
 
 @Window TinySMS
 Title=TinySMS
-Version=2.10
+Version=2.11
 Width=360
 Height=640
 OnOpened=Start
@@ -210,17 +210,170 @@ FontSize=15
 FontWeight=SemiBold
 CornerRadius=12
 
+@Button btnNew
+Parent=c
+Canvas.Left=12
+Canvas.Top=394
+IsVisible=false
+Width=336
+Height=44
+Content=Create your account
+OnClick=DoShowSignup
+Background=#FFFFFF
+Foreground=#0F172A
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
 @TextBlock lblHelp
 Parent=c
 Canvas.Left=16
-Canvas.Top=394
+Canvas.Top=450
 IsVisible=false
 Width=328
-Height=170
+Height=150
 TextWrapping=Wrap
 FontSize=14
 Foreground=#475569
-Text=Your tiny-web account: no account yet? Sign up at tiny-web.uk, then come back. The phone will ask to send and receive texts: say yes to both, or it can't do its job. Your password goes to tiny-web.uk once and isn't kept on the phone.
+Text=Your tiny-web account. The phone will ask to send and receive texts: say yes to both, or it can't do its job. Your password goes to tiny-web.uk once and isn't kept on the phone.
+
+# --- a new account, made here: a name, an email, and this phone's own number ---
+@TextBox txtNewName
+Parent=c
+Canvas.Left=12
+Canvas.Top=146
+IsVisible=false
+Width=336
+Height=46
+Watermark=Pick a name (yourname@tinymail.uk)
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=10
+FontSize=16
+
+@TextBox txtNewEmail
+Parent=c
+Canvas.Left=12
+Canvas.Top=200
+IsVisible=false
+Width=336
+Height=46
+Watermark=Your email address
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=10
+FontSize=16
+
+@TextBox txtNewPhone
+Parent=c
+Canvas.Left=12
+Canvas.Top=254
+IsVisible=false
+Width=336
+Height=46
+Watermark=This phone's mobile number
+Background=#FFFFFF
+CornerRadius=10
+BorderBrush=#CBD5E1
+BorderThickness=1
+Padding=10
+FontSize=16
+
+@Button btnCreate
+Parent=c
+Canvas.Left=12
+Canvas.Top=312
+IsVisible=false
+Width=336
+Height=50
+Content=Create my account
+OnClick=DoCreate
+Background=#0F766E
+Foreground=#FFFFFF
+FontSize=17
+FontWeight=Bold
+CornerRadius=12
+
+@TextBlock lblNewOr
+Parent=c
+Canvas.Left=12
+Canvas.Top=370
+IsVisible=false
+Width=336
+Height=16
+FontSize=12
+Foreground=#64748B
+TextAlignment=Center
+Text=or let Google or GitHub vouch for your email (name and number still needed)
+
+@Button btnNewGoogle
+Parent=c
+Canvas.Left=12
+Canvas.Top=392
+IsVisible=false
+Width=164
+Height=44
+Content=Google
+OnClick=DoCreateGoogle
+Background=#FFFFFF
+Foreground=#0F172A
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
+@Button btnNewGitHub
+Parent=c
+Canvas.Left=184
+Canvas.Top=392
+IsVisible=false
+Width=164
+Height=44
+Content=GitHub
+OnClick=DoCreateGitHub
+Background=#FFFFFF
+Foreground=#0F172A
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
+@Button btnBack
+Parent=c
+Canvas.Left=12
+Canvas.Top=446
+IsVisible=false
+Width=336
+Height=44
+Content=I already have an account
+OnClick=DoShowSignin
+Background=#FFFFFF
+Foreground=#0F172A
+BorderBrush=#CBD5E1
+BorderThickness=1
+FontSize=15
+FontWeight=SemiBold
+CornerRadius=12
+
+@TextBlock lblNewHelp
+Parent=c
+Canvas.Left=16
+Canvas.Top=502
+IsVisible=false
+Width=328
+Height=120
+TextWrapping=Wrap
+FontSize=13
+Foreground=#475569
+Text=Your name is your address: email yourname@tinymail.uk to send a text from this phone. To prove the number is yours, the phone texts a code to itself (one ordinary text). With an email address, we send you a link to choose your password.
 
 # --- working: three counts, what it has done, and the buttons to stop it ------
 @TextBlock lblSent
@@ -508,8 +661,10 @@ Interpreter=lua
 <<LUA
 json = require("dkjson")
 API = "https://tiny-web.uk/api/device.php"
-VERSION = "2.10"         -- keep with the Window's Version above: shown at the top, and told to the server
+VERSION = "2.11"         -- keep with the Window's Version above: shown at the top, and told to the server
 CONSOLE = "https://tiny-web.uk/api/console.php"
+SIGNUP = "https://tiny-web.uk/api/app-signup.php"
+Signup = nil            -- an account being made here: { secret, code, phone, email, polls }
 Role = "gateway"         -- or "console": a computer or a browser, which sends through the gateway and never is one
 Current = nil           -- the console: the number whose conversation is showing
 CurrentName = ""        -- and the name it has, if any
@@ -534,7 +689,7 @@ function State(text)
   text = tostring(text or "")
   local look = "plain"
   if text:find("^Working") or text:find("^Signed in") then look = "good"
-  elseif text:find("^Paused") or text:find("^Sending") or text:find("^Finding") or text:find("^Signing in") or text:find("Looking for") then look = "wait"
+  elseif text:find("^Paused") or text:find("^Checking") or text:find("^Waiting") or text:find("^Nearly") or text:find("^Sending") or text:find("^Finding") or text:find("^Signing in") or text:find("Looking for") then look = "wait"
   elseif text:find("^Can't") or text:find("^Not ") or text:find("doesn't know") or text:find("wasn't found") or text:find("gave this phone no key") then look = "bad" end
   local l = LOOKS[look]
   Vml("SetProperty", "lblState", "Text", text)
@@ -564,8 +719,20 @@ function Masked(number)
   return "***" .. digits:sub(-4)
 end
 
+-- The new-account fields, checked: the name, email and number, or nothing (and it has said why).
+Pending = {}
+function NewFields()
+  local function field(c) return (tostring(Vml("GetProperty", c, "Text") or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+  local name, email, phone = field("txtNewName"):lower():gsub("@tinymail%.uk$", ""), field("txtNewEmail"):lower(), field("txtNewPhone")
+  if #name < 3 then State("Pick a name first: three letters or more. It becomes yourname@tinymail.uk."); return nil end
+  if #(phone:gsub("%D", "")) < 10 then State("This phone's own mobile number, please: it texts itself to prove it."); return nil end
+  Pending = { name = name, email = email, phone = phone }
+  return name, email, phone
+end
+
 -- The two pages: the sign-in fields, and the working log with its buttons. Shown by turning their controls on or off.
-PAGES = { signin = { "txtUser", "txtPass", "btnSignIn", "lblOr", "btnGoogle", "btnGitHub", "lblHelp" }, work = { "lblSent", "capSent", "lblReplies", "capReplies", "lblFailed", "capFailed", "capLog", "lblLog", "btnPause", "btnSignOut", "lblFoot" },
+PAGES = { signin = { "txtUser", "txtPass", "btnSignIn", "lblOr", "btnGoogle", "btnGitHub", "btnNew", "lblHelp" },
+          signup = { "txtNewName", "txtNewEmail", "txtNewPhone", "btnCreate", "lblNewOr", "btnNewGoogle", "btnNewGitHub", "btnBack", "lblNewHelp" }, work = { "lblSent", "capSent", "lblReplies", "capReplies", "lblFailed", "capFailed", "capLog", "lblLog", "btnPause", "btnSignOut", "lblFoot" },
           console = { "lstConv", "lblThread", "txtTo", "btnName", "txtMsg", "btnSend", "btnConsoleOut" } }
 function Page(name)
   for page, controls in pairs(PAGES) do
@@ -659,6 +826,133 @@ elseif Kept("device_key") ~= "" then
 else
   Page("signin")
   State("Sign in to make this phone your TinySMS gateway.")
+end
+LUA
+
+# --- a new account, made in the app (tiny-web.uk/api/app-signup.php) ----------
+# The email is proved by a link we send (or by Google or GitHub); the number by the phone texting a code to itself.
+
+@Script DoShowSignup
+Interpreter=lua
+<<LUA
+if Role == "console" then return State("Create your account in the TinySMS app on your phone: it proves the phone's number.") end
+Page("signup")
+State("Create your TinyWeb account: one name for your mail and your texts.")
+LUA
+
+@Script DoShowSignin
+Interpreter=lua
+<<LUA
+Signup = nil
+Vml("SetProperty", "tmr", "IsEnabled", "false")
+Vml("OnSms", "")
+Page("signin")
+State("Sign in to make this phone your TinySMS gateway.")
+LUA
+
+@Script DoCreate
+Interpreter=lua
+<<LUA
+local name, email, phone = NewFields()
+if not name then return end
+if email == "" then return State("Your email address, please (or use Google or GitHub below).") end
+State("Checking...")
+Vml("Fetch", SIGNUP, json.encode({ action = "email", email = email, phone = phone, username = name }), "SignupStarted")
+LUA
+
+@Script DoCreateGoogle
+Interpreter=lua
+<<LUA
+if not NewFields() then return end
+State("Checking who you are: finish in the browser, then come back here.")
+Vml("SignIn", "google", "SignupWith")
+LUA
+
+@Script DoCreateGitHub
+Interpreter=lua
+<<LUA
+if not NewFields() then return end
+State("Checking who you are: finish in the browser, then come back here.")
+Vml("SignIn", "github", "SignupWith")
+LUA
+
+@Script SignupWith
+Interpreter=lua
+<<LUA
+local who = json.decode(args[1] or "")
+if type(who) ~= "table" or not who.token then return State("Not created: " .. tostring(args[2] ~= "" and args[2] or "nothing came back")) end
+local name, _, phone = NewFields()
+if not name then return end
+Pending.email = who.email or ""
+State("Checking...")
+Vml("Fetch", SIGNUP, json.encode({ action = "oauth", token = who.token, phone = phone, username = name }), "SignupStarted")
+LUA
+
+@Script SignupStarted
+Interpreter=lua
+<<LUA
+local d, why = Answer(args[1], args[2])
+if not d then return State("Not created: " .. tostring(why)) end
+Signup = { secret = d.secret, code = tostring(d.code), phone = Pending.phone, email = Pending.email, polls = 0 }
+Vml("OnSms", "SignupHeard")
+State("Checking this phone's number: it is texting itself a code...")
+Vml("SmsSend", Signup.phone, "TinySMS code " .. Signup.code .. " (sent by your own phone to prove its number)", "SignupTexted")
+Vml("SetProperty", "tmr", "Interval", "3000")
+Vml("SetProperty", "tmr", "IsEnabled", "true")
+LUA
+
+@Script SignupTexted
+Interpreter=lua
+<<LUA
+if Signup and args[1] ~= "sent" then
+  State("Can't text from this phone: " .. tostring(args[2] ~= "" and args[2] or "the text didn't go") .. ". Allow texts for TinySMS and try again.")
+end
+LUA
+
+# A text arrived while an account is being made: is it our own code coming home?
+@Script SignupHeard
+Interpreter=lua
+<<LUA
+local text = args[2] or ""
+if not Signup or Signup.heard or not text:find(Signup.code, 1, true) then return end
+Signup.heard = true
+Vml("Fetch", SIGNUP, json.encode({ action = "phone", secret = Signup.secret, code = Signup.code }), "SignupPoll")
+LUA
+
+@Script SignupPoll
+Interpreter=lua
+<<LUA
+if not Signup then return end
+Signup.polls = Signup.polls + 1
+Vml("Fetch", SIGNUP, json.encode({ action = "status", secret = Signup.secret }), "SignupStatus")
+LUA
+
+@Script SignupStatus
+Interpreter=lua
+<<LUA
+if not Signup then return end
+local d, why, raw = Answer(args[1], args[2])
+if not d then
+  if raw and (raw.expired or raw.exists) then
+    Signup = nil
+    Vml("SetProperty", "tmr", "IsEnabled", "false")
+    return State("Not created: " .. tostring(why))
+  end
+  return                                              -- no answer this time: the next tick asks again
+end
+if d.done then
+  local info = json.decode(Vml("DeviceInfo")) or {}
+  Signup = nil
+  Vml("SetProperty", "tmr", "IsEnabled", "false")
+  Vml("OnSms", "")
+  State("Signing in...")
+  return Server("register", { ticket = d.ticket, want_key = true, model = info.model, android_ver = info.android }, "SignedIn")
+end
+if d.waiting == "phone" then
+  State(Signup.polls > 20 and "Waiting for this phone's own text. Not arrived? Check the number and try again."
+        or "Checking this phone's number: waiting for its own text to arrive...")
+else
+  State("Nearly there: number confirmed. Open the email we sent you, tap its link, then come back here.")
 end
 LUA
 
@@ -763,6 +1057,7 @@ LUA
 @Script Poll
 Interpreter=lua
 <<LUA
+if Signup then return Vml("RunScript", "SignupPoll") end
 if Role == "console" then return Vml("RunScript", "Refresh") end
 if Busy or Paused or Kept("device_key") == "" then return end
 if os.time() - Asked > 3600 then Vml("RunInBackground", "true"); Asked = os.time() end   -- six more hours
