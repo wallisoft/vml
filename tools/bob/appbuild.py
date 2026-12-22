@@ -309,14 +309,19 @@ def compiled(recipe, out):
         print(f"    {tgz.name}", flush=True)
         # Linux packages: a .deb (Debian/Ubuntu/Mint) and a no-FUSE AppImage (any other distro)
         lp_icon = recipe.file(recipe.get("icon"))
+        # the .deb's name (and its folder in /opt, its command and its menu entry) is the app's, unless the recipe
+        # says Package=: needed when a distro already has a package of that name (Ubuntu's own "topcat")
+        pkg = re.sub(r"[^a-z0-9.+-]+", "", (recipe.get("package") or slug).lower()) or slug
         lp_cmd = ["bash", str(Path(__file__).parent / "linux-package.sh"),
-                  "--bundle", str(dist), "--name", slug, "--app", name,
+                  "--bundle", str(dist), "--name", pkg, "--app", name,
                   "--version", version, "--exe", name, "--out", str(out),
                   "--desc", recipe.get("description") or recipe.get("about") or f"{name} by Wallisoft"]
         if lp_icon and lp_icon.is_file():
             lp_cmd += ["--icon", str(lp_icon)]
         if recipe.get("depends"):
             lp_cmd += ["--depends", recipe.get("depends")]
+        if recipe.get("replaces"):
+            lp_cmd += ["--replaces", recipe.get("replaces")]
         if run(lp_cmd, log=build / f"{slug}-linuxpkg.log") == 0:
             for p in sorted(out.glob("*.deb")) + sorted(out.glob("*.AppImage")):
                 print(f"    {p.name}", flush=True)

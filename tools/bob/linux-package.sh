@@ -5,7 +5,7 @@
 #   linux-package.sh --bundle DIR --name kato --app "Kato KVM" --version 1.0.1 \
 #                    --exe kato --icon kato.png --desc "One keyboard and mouse for all your computers" \
 #                    [--maintainer "Wallisoft <hello@tiny-web.uk>"] [--categories "Utility;"] \
-#                    [--depends "libc6"] [--out dist] [--deb] [--appimage]
+#                    [--depends "libc6"] [--replaces "old (<< 1.0)"] [--out dist] [--deb] [--appimage]
 #
 # With neither --deb nor --appimage, it builds both. Tools (appimagetool, uruntime) are
 # fetched into ~/.cache/wallisoft-pkg the first time, so CI and any build machine just work.
@@ -14,6 +14,7 @@ set -euo pipefail
 MAINTAINER="Wallisoft <hello@tiny-web.uk>"
 CATEGORIES="Utility;"
 DEPENDS=""
+REPLACES=""                 # an older package of ours this one takes over from, e.g. "topcat (<< 1.0)"
 OUT="dist"
 WANT_DEB=0; WANT_APPIMAGE=0
 DESC="A Wallisoft app"
@@ -33,6 +34,7 @@ while [ $# -gt 0 ]; do
     --maintainer) MAINTAINER="$2"; shift 2;;
     --categories) CATEGORIES="$2"; shift 2;;
     --depends) DEPENDS="$2"; shift 2;;
+    --replaces) REPLACES="$2"; shift 2;;
     --url) URL="$2"; shift 2;;
     --license) LICENSE="$2"; shift 2;;
     --out) OUT="$2"; shift 2;;
@@ -108,6 +110,7 @@ if [ "$WANT_DEB" = 1 ]; then
     echo "Maintainer: $MAINTAINER"
     echo "Installed-Size: $SIZE_KB"
     [ -n "$DEPENDS" ] && echo "Depends: $DEPENDS"
+    [ -n "$REPLACES" ] && { echo "Conflicts: $REPLACES"; echo "Replaces: $REPLACES"; }
     echo "Section: utils"
     echo "Priority: optional"
     echo "Description: $DESC"

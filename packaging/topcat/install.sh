@@ -33,7 +33,8 @@ tar xzf "$tmp/topcat.tar.gz" -C "$DEST" --strip-components=1
 chmod +x "$DEST/TopCat"
 
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
-ln -sf "$DEST/TopCat" "$HOME/.local/bin/topcat"
+rm -f "$HOME/.local/bin/topcat"                            # (Ubuntu has a "topcat" command of its own)
+ln -sf "$DEST/TopCat" "$HOME/.local/bin/topcats"
 
 cat > "$HOME/.local/share/applications/topcat.desktop" << DESKTOP
 [Desktop Entry]

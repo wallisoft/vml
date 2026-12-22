@@ -5,6 +5,10 @@ Version=TopCat.vml:Version
 Project=TopCat.vmlproj
 Icon=topcat.png
 Company=Wallisoft
+# Ubuntu has a package called "topcat" already (an astronomy tool, at a higher version, so apt swaps ours for it):
+# ours is "topcats", and takes over from our own older "topcat" 0.x
+Package=topcats
+Replaces=topcat (<< 1.0)
 Launcher=launch.py
 Installer=../../packaging/topcat/topcat.iss
 # the agent travels inside the app, so a fresh machine needs nothing else: the exe is both window and agent

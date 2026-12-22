@@ -122,7 +122,7 @@ def recipe_from_vml(text):
     head = next((b for b in blocks if b["type"] == "Recipe"), {"name": "", "props": {}})
     p = head["props"]
     cfg = {"name": p.get("Text") or head["name"]}
-    for k in ("Version", "Project", "Icon", "Company", "Launcher", "Installer"):
+    for k in ("Version", "Project", "Icon", "Company", "Launcher", "Installer", "Package", "Replaces", "Depends", "Description"):
         if p.get(k):
             cfg[k.lower()] = p[k]
     for key, sep in (("Pip", ","), ("Nuitka", None), ("Extras", ",")):
@@ -174,7 +174,7 @@ def recipe_to_vml(cfg, title=None):
     out = [f"# {title or name + ': what Bob builds, and where (see tools/bob/recipe.py)'}", "", f"@Recipe {_ident(name)}"]
     if _ident(name) != name:
         out.append(f"Text={name}")
-    for k in ("version", "project", "icon", "company", "launcher", "installer"):
+    for k in ("version", "project", "icon", "company", "launcher", "installer", "package", "replaces", "depends", "description"):
         if cfg.get(k):
             out.append(f"{k.capitalize()}={cfg[k]}")
     for key, sep in (("pip", ", "), ("nuitka", " "), ("extras", ", ")):
