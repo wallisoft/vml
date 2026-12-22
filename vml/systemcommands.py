@@ -23,7 +23,7 @@ Commands for apps that live beside the user's other programs: SSH drives, a tray
                                 likely key files (keys, likeliest first) and whether an SSH agent has keys (agent)
     OpenFolder(path)            show a folder (or a drive letter) in the file manager; answers "" or why not
     PickTextFile(handler, title, start) the user picks a file: handler gets (path, text, why not); answers the path
-    Tray(tooltip, menu, handler) an icon by the clock; menu is items separated by | ("-" for a line). Clicking the
+    Tray(tooltip, menu, handler, icon) an icon by the clock (icon: its own picture, else the window's); menu is items separated by | ("-" for a line). Clicking the
                                 icon runs handler("open"), a menu item handler(its text). Closing the last window then
                                 leaves the app running in the tray. Tray("") takes the icon away.
     TrayMessage(title, text)    a note from the tray icon
@@ -308,9 +308,11 @@ class SystemCommands:
         return ""
 
     # ── the tray ──
-    def cmd_Tray(self, tooltip="", menu="", handler=""):
+    def cmd_Tray(self, tooltip="", menu="", handler="", icon=""):
         """An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come
-        to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked."""
+        to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked.
+        icon: its own picture, when the window's is too detailed for so small a space: a file beside the form, or
+        the desktop's own icon by name and then a file to use where there is none ("view-grid-symbolic, tray.png")."""
         app = QApplication.instance()
         old = getattr(self, "_tray", None)
         if not tooltip:
@@ -323,7 +325,22 @@ class SystemCommands:
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return "This desktop has no tray."
         tray = old or QSystemTrayIcon(app)
-        icon = app.windowIcon()
+        want, icon = [w.strip() for w in str(icon or "").split(",") if w.strip()], QIcon()
+        named = next((w for w in want if "." not in w and "/" not in w), "")
+        for w in want:
+            if w == named:
+                continue
+            p = os.path.expanduser(w)
+            if not os.path.isabs(p):
+                scope = self._script_stack[-1] if self._script_stack else None
+                p = os.path.join(self.asset_dir(getattr(scope, "scope", None)), p)
+            if os.path.isfile(p):
+                icon = QIcon(p)
+                break
+        if named and os.name != "nt":                            # the desktop draws its own to suit its panel
+            icon = QIcon.fromTheme(named, icon) if not icon.isNull() else QIcon.fromTheme(named)
+        if icon.isNull():
+            icon = app.windowIcon()
         if icon.isNull():
             win = QApplication.activeWindow() or next((w for w in app.topLevelWidgets() if w.isWindow()), None)
             icon = win.windowIcon() if win and not win.windowIcon().isNull() else app.style().standardIcon(QStyle.SP_DriveNetIcon)

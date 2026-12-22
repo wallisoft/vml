@@ -114,7 +114,9 @@ def project_files(proj):
     keep = {proj}
     keep |= {p for p in folder.iterdir() if p.is_file() and p.stem.lower() == proj.stem.lower() and not junk(p.name)}
     text = proj.read_text(encoding="utf-8", errors="replace")
-    for ref in re.findall(r"^(?:Source|Icon|Image)=(.+)$", text, re.M):
+    named = re.findall(r"^(?:Source|Icon|Image)=(.+)$", text, re.M)
+    named += re.findall(r"[\w./-]+\.(?:png|svg|jpe?g|ico|gif)\b", text)     # and any picture a script names (a tray icon)
+    for ref in named:
         p = (folder / ref.strip()).resolve()
         if p.is_file() and folder in p.parents:
             keep.add(p)

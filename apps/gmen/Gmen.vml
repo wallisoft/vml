@@ -9,7 +9,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.3
+Version=0.4
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -132,6 +132,7 @@ local WIN = ((os.getenv("OS") or ""):find("Windows", 1, true) ~= nil) or (os.get
 Gmen.DIR = HOME .. "/.config/gmen"
 Gmen.FILE = Gmen.DIR .. "/menu.txt"
 Gmen.Rows, Gmen.Map, Gmen.inTray = {}, {}, false
+Gmen.Text, Gmen.RecentMap, Gmen.KEEP = "", {}, 5              -- the last few things started go at the top
 
 local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function clean(s) return (trim(s):gsub("[|;>]", " ")) end       -- these three mean something to the tray menu
@@ -157,11 +158,34 @@ function Gmen.Parse(text)
 end
 
 -- the list in the window, and the same menu on the tray icon
+function Gmen.Recent()
+  local keys = {}
+  for k in ((Vml("GetSetting", "gmen.recent") or "") .. "\n"):gmatch("(.-)\n") do
+    if k ~= "" and #keys < Gmen.KEEP then keys[#keys + 1] = k end
+  end
+  return keys
+end
+
 function Gmen.Render(text)
   local items = Gmen.Parse(text)
-  Gmen.Rows, Gmen.Map = {}, {}
+  Gmen.Text = text or ""
+  Gmen.Rows, Gmen.Map, Gmen.RecentMap = {}, {}, {}
   Vml("ClearItems", "lstMenu")
   local top, groups, seen = {}, {}, {}
+  -- most recent first: the last few things started, above the menu as it is written
+  local byKey, recent = {}, {}
+  for _, it in ipairs(items) do
+    if not it.sep then byKey[(it.group and (it.group .. ">") or "") .. it.label] = it end
+  end
+  for _, k in ipairs(Gmen.Recent()) do
+    local it = byKey[k]
+    if it and not Gmen.RecentMap[it.label] then
+      Gmen.RecentMap[it.label] = it
+      recent[#recent + 1] = it.label
+      Vml("AddItem", "lstMenu", "↻  " .. it.label)
+      Gmen.Rows[#Gmen.Rows + 1] = it
+    end
+  end
   for _, it in ipairs(items) do
     if it.sep then
       top[#top + 1] = "-"
@@ -183,19 +207,28 @@ function Gmen.Render(text)
     end
   end
   local menu = {}
+  for _, label in ipairs(recent) do menu[#menu + 1] = label end
+  if #recent > 0 then menu[#menu + 1] = "-" end
   for _, t in ipairs(top) do
     menu[#menu + 1] = type(t) == "table" and (t.group .. ">" .. table.concat(seen[t.group], ";")) or t
   end
   if #menu > 0 then menu[#menu + 1] = "-" end
   menu[#menu + 1] = "Open gmen"
   menu[#menu + 1] = "Exit"
-  Gmen.inTray = (Vml("Tray", "gmen: " .. #Gmen.Rows .. " on the menu", table.concat(menu, "|"), "TrayPick") or "") == ""
-  return #Gmen.Rows
+  -- (the hat is the logo: at tray size four squares read better, and on Linux the desktop draws its own)
+  Gmen.inTray = (Vml("Tray", "gmen: " .. (#Gmen.Rows - #recent) .. " on the menu", table.concat(menu, "|"), "TrayPick",
+    "view-grid-symbolic, gmen-tray.png") or "") == ""
+  return #Gmen.Rows - #recent
 end
 
 function Gmen.Run(it)
   if not it or not it.cmd or it.cmd == "" then return end
   Vml("RunProcess", it.cmd)
+  local key, keys = (it.group and (it.group .. ">") or "") .. it.label, {}
+  keys[1] = key
+  for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
+  Vml("SetSetting", "gmen.recent", table.concat(keys, "\n"))
+  Gmen.Render(Gmen.Text)
   hint("Started: " .. it.label)
 end
 
@@ -247,6 +280,8 @@ elseif what == "Exit" then
   Vml("Quit")
 elseif Gmen.Map[what] then
   Gmen.Run(Gmen.Map[what])
+elseif Gmen.RecentMap[what] then
+  Gmen.Run(Gmen.RecentMap[what])
 end
 LUA
 
