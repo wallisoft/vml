@@ -308,6 +308,43 @@ class SystemCommands:
         return ""
 
     # ── the tray ──
+    def _tray_once(self):
+        """An app in the tray runs once. Started again (from the dock, the Start menu, a shortcut) the copy already
+        running is told "open", just as if its icon had been clicked, and the new one goes: never two icons. Named by
+        the user and by where the app lives, so one being worked on still runs beside the installed one."""
+        try:
+            import getpass
+            import hashlib
+            from PySide6.QtNetwork import QLocalServer, QLocalSocket
+            scope = self._script_stack[-1] if self._script_stack else None
+            where = os.path.abspath(self.asset_dir(getattr(scope, "scope", None)))
+            name = "vml-once-" + hashlib.sha1(f"{getpass.getuser()}|{where}".encode()).hexdigest()[:16]
+            s = QLocalSocket()
+            s.connectToServer(name)
+            if s.waitForConnected(300):       # one is running: wake it, and go before anything of ours shows
+                s.write(b"open")
+                s.flush()
+                s.waitForBytesWritten(500)
+                s.disconnectFromServer()
+                os._exit(0)
+            QLocalServer.removeServer(name)   # (one that crashed leaves its name behind)
+            srv = QLocalServer(QApplication.instance())
+            srv.setSocketOptions(QLocalServer.UserAccessOption)
+            if not srv.listen(name):
+                return False
+
+            def woke():
+                c = srv.nextPendingConnection()
+                if c is not None:
+                    c.disconnected.connect(c.deleteLater)
+                handler, origin = getattr(self, "_tray_call", ("", None))
+                if handler:
+                    self._sys_queue().put((handler, ("open",), origin))
+            srv.newConnection.connect(woke)
+            return srv
+        except Exception:
+            return False                      # (no local sockets here: as before, it simply starts)
+
     def cmd_Tray(self, tooltip="", menu="", handler="", icon=""):
         """An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come
         to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked.
@@ -324,6 +361,8 @@ class SystemCommands:
             return ""
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return "This desktop has no tray."
+        if old is None and getattr(self, "_once", None) is None:
+            self._once = self._tray_once()    # (a second start of the same app goes no further than here)
         tray = old or QSystemTrayIcon(app)
         want, icon = [w.strip() for w in str(icon or "").split(",") if w.strip()], QIcon()
         named = next((w for w in want if "." not in w and "/" not in w), "")
@@ -349,6 +388,7 @@ class SystemCommands:
         origin = self._script_stack[-1] if self._script_stack else None
         handler = str(handler or "")
         q = self._sys_queue()
+        self._tray_call = (handler, origin)   # (who to tell when the app is started again while it runs)
         m = getattr(self, "_tray_menu", None)
         fresh = m is None
         if fresh:
