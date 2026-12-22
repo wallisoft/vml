@@ -456,7 +456,7 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
             if stale:
                 print(f"    (left out, from an earlier build: {', '.join(stale)})", flush=True)
             files += found
-            mname, m = where(b)
+            mname, m = globals()["where"](b)               # (further down, "where" is this release's own -R repo)
             built_on.append(f"{name}: on {mname}" + (f" ({m.get('os')})" if m.get("os") else ""))
     finally:
         CLEAN = None
