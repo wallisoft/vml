@@ -1,10 +1,15 @@
 # gmen: what Bob builds, and where (see tools/bob/recipe.py)
 
-@Recipe gmen
+# (a capital G: the program is "Gmen" and its files travel in a folder "gmen" beside it, and on Linux two things
+# in one folder cannot share a name. The package, the command and the menu entry are still "gmen")
+@Recipe Gmen
 Version=Gmen.vml:Version
 Project=Gmen.vml
 Icon=gmen.png
 Company=Wallisoft
+Package=gmen
+Description=A menu of your own in the tray: your programs and commands, one click away
+Installer=../../packaging/gmen/gmen.iss
 
 @Build Linux
 Machine=here
@@ -19,3 +24,10 @@ Text=Quick export
 Machine=here
 Kind=export
 Platforms=linux, windows
+
+@Build Release
+Text=GitHub release
+Kind=github
+Tag=gmen-v{version}
+Assets=Linux, Windows
+AssetsRepo=wallisoft/vml
