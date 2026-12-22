@@ -266,7 +266,9 @@ class MachineLock:
 
 
 def git(*args, check=True):
-    p = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True)
+    # (never an editor or a question: nobody is there to answer one, and it would wait for ever)
+    p = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True,
+                       env=dict(os.environ, GIT_EDITOR="true", GIT_TERMINAL_PROMPT="0"))
     if check and p.returncode != 0:
         fail(f"git {' '.join(args)}: {(p.stderr or p.stdout).strip()[-300:]}")
     return p.stdout.strip()
@@ -457,7 +459,8 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
                 print(f"    (left out, from an earlier build: {', '.join(stale)})", flush=True)
             files += found
             mname, m = globals()["where"](b)               # (further down, "where" is this release's own -R repo)
-            built_on.append(f"{name}: on {mname}" + (f" ({m.get('os')})" if m.get("os") else ""))
+            import socket
+            built_on.append(f"{name}: on {socket.gethostname() if is_here(m) else mname}" + (f" ({m.get('os')})" if m.get("os") else ""))
     finally:
         CLEAN = None
         git("worktree", "remove", "--force", str(room), check=False)
