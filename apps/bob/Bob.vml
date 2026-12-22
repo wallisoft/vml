@@ -602,7 +602,7 @@ for i, b in ipairs(builds) do
         {"FontSize", "34"}, {"Foreground", "#9CA3AF"}, {"Text", "●"} })
     make("TextBlock", "name" .. i, card, { {"Canvas.Left", tostring(nx)}, {"Canvas.Top", "12"}, {"Width", tostring(w - nx - 8)}, {"Height", "24"},
         {"FontSize", narrow and "14" or "16"}, {"FontWeight", "Bold"}, {"Text", b.name} })
-    local where = b.kind == "github" and "on GitHub Actions" or b.host == "" and "on this computer" or
+    local where = b.kind == "github" and (b["local"] and "from the builds here" or "on GitHub Actions") or b.host == "" and "on this computer" or
         ("on " .. b.machine .. (b.os ~= "" and (", " .. b.os) or "") .. ": asking…")
     make("TextBlock", "host" .. i, card, { {"Canvas.Left", tostring(nx)}, {"Canvas.Top", "36"}, {"Width", tostring(w - nx - 8)}, {"Height", "20"},
         {"Foreground", "#6B7280"}, {"Text", where} })
@@ -613,12 +613,15 @@ for i, b in ipairs(builds) do
             b.kind == "github" and "not part of Build all" or ""} })
     make("TextBlock", "time" .. i, card, { {"Canvas.Left", "16"}, {"Canvas.Top", "116"}, {"Width", "100"}, {"Height", "22"},
         {"Foreground", "#374151"}, {"Text", ""} })
-    make("Button", "btn" .. i, card, { {"Canvas.Left", tostring(w - bw - 14)}, {"Canvas.Top", "106"}, {"Width", tostring(bw)}, {"Height", "34"},
+    -- a release card has two buttons on one row: when the card is too narrow for both at full width, they share it
+    local pw, rw = bw + (narrow and 6 or 20), bw
+    if b.kind == "github" and 14 + pw + 8 + rw + 14 > w then pw = math.floor((w - 36) / 2); rw = w - 36 - pw end
+    make("Button", "btn" .. i, card, { {"Canvas.Left", tostring(w - rw - 14)}, {"Canvas.Top", "106"}, {"Width", tostring(rw)}, {"Height", "34"},
         {"Content", b.kind == "github" and "Release" or "Build"} })
     Vml("SetEvent", "btn" .. i, "OnClick", "BuildOne(" .. i .. ")")
     if b.kind == "github" then                     -- also a quiet rolling build: this computer's builds, no pill
         make("Button", "btnE" .. i, card, { {"Canvas.Left", "14"}, {"Canvas.Top", "106"},
-            {"Width", tostring(bw + (narrow and 6 or 20))}, {"Height", "34"},
+            {"Width", tostring(pw)}, {"Height", "34"},
             {"Content", narrow and "Publish" or "Publish build"},
             {"ToolTip", "Publish this computer's builds as the rolling 'build' - offered in About on a version click, no update pill"} })
         Vml("SetEvent", "btnE" .. i, "OnClick", "BuildEdge(" .. i .. ")")
