@@ -50,6 +50,7 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+CLEAN = None            # while a release is being built: a fresh checkout of the very commit, and nothing else
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import recipe as vmlrecipe                                   # noqa: E402  (recipes and machines in VML: recipe.py)
 MACHINES = Path(os.environ.get("BOB_MACHINES") or Path.home() / ".config" / "bob" / "machines.vml")
@@ -188,7 +189,7 @@ def remote(cfg_path, cfg, build, name, m, platform):
     if subprocess.call(SSH + [host, "echo ok"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
         fail(f"can't reach {host} over SSH: is it on, and awake?")
     step("Sending the source")
-    src = pack_source()
+    src = pack_source(CLEAN)
     try:
         mk = powershell(f"New-Item -ItemType Directory -Force '{work}' | Out-Null") if os_ == "windows" else f"mkdir -p {work}"
         if sh(SSH + [host, mk]) != 0 or sh(["scp", "-q", src, f"{host}:{work}/src.zip"]) != 0:
@@ -287,10 +288,10 @@ def github(cfg_path, cfg, build):
     tag = (build.get("tag") or "v{version}").format(version=version)
     workflow = build.get("workflow") or ""
     repo = ["-R", build["repo"]] if build.get("repo") else []
+    if build.get("assets") and not workflow:                 # no workflow on GitHub builds this one: the builds here ARE the
+        return fix_release(cfg_path, cfg, build, version, tag, full=True)    # release, whichever of its numbers moved
     if incremental(build, version):
         return fix_release(cfg_path, cfg, build, version, tag)
-    if build.get("assets") and not workflow:                 # no workflow on GitHub builds this one: the builds here ARE the release
-        return fix_release(cfg_path, cfg, build, version, tag, full=True)
     step(f"{cfg.get('name')} {version}: a release on GitHub, tag {tag}")
     if subprocess.call(["gh", "auth", "status"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
         fail("the gh command isn't signed in (or isn't installed): see Bob's help, Getting started")
@@ -365,6 +366,30 @@ def incremental(build, version):
     return bool(build.get("assets")) and len(nums) >= 3 and nums[2] != "0"
 
 
+def raise_version(cfg_path, cfg, version):
+    """The version with its third number one higher (0.4 -> 0.4.1 -> 0.4.2), written back where the recipe reads it
+    from; and to a script's own copy in the same file (VERSION = "..."), so the two cannot part. The new version."""
+    spec = cfg.get("version") or ""
+    if ":" not in spec:
+        fail("this version is released already, and the recipe gives it as a plain number: raise it there")
+    rel, key = spec.rsplit(":", 1)
+    path = Path(cfg_path).parent / rel
+    nums = [int(n) for n in re.findall(r"\d+", str(version))][:3]
+    nums += [0] * (3 - len(nums))
+    nums[2] += 1
+    new = ".".join(str(n) for n in nums)
+    text = path.read_text(encoding="utf-8")
+    if rel.endswith(".json"):
+        text, n = re.subn(rf'("{re.escape(key)}"\s*:\s*"){re.escape(version)}(")', rf"\g<1>{new}\g<2>", text, count=1)
+    else:
+        text, n = re.subn(rf"^(\s*{re.escape(key)}\s*[=:]\s*[\"']?){re.escape(version)}(?=[\"']?\s*$)", rf"\g<1>{new}", text, count=1, flags=re.M)
+        text = re.sub(rf"^(VERSION\s*=\s*[\"']){re.escape(version)}(?=[\"'])", rf"\g<1>{new}", text, flags=re.M)
+    if n != 1:
+        fail(f"couldn't find {key} = {version} in {rel} to raise it")
+    path.write_text(text, encoding="utf-8")
+    return new
+
+
 def fix_release(cfg_path, cfg, build, version, tag, full=False):
     """Tag a fix and publish this computer's builds of it as a pre-release: apps see it as a fix (About offers it),
     while releases/latest, and so the website's downloads, stay on the last clean release."""
@@ -372,29 +397,71 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
          + f" (tag {tag}, no clean build)")
     if subprocess.call(["gh", "auth", "status"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
         fail("the gh command isn't signed in (or isn't installed): see Bob's help, Getting started")
-    if git("status", "--porcelain", "--untracked-files=no"):
-        fail("there are changes not committed yet: commit them, then build, then release")
-    # the builds must be newer than what's released: the tag's commit if it's made already, else the last one
-    since = int(git("log", "-1", "--format=%ct", tag, check=False) or git("log", "-1", "--format=%ct") or "0")
-    files, builds = [], {b["name"]: b for b in cfg.get("builds") or []}
-    for name in build["assets"]:
-        b = builds.get(name)
-        if not b:
-            fail(f"Assets names {name!r}, but the recipe has no build called that")
+    # A version that is out already is never released twice. If there is something new since, the third number
+    # goes up by itself (a feature or a new major is a number someone chooses, in the app's Version).
+    released = lambda t: subprocess.call(["gh", "release", "view", t, *((["-R", build.get("assets_repo") or build.get("repo")])
+                                          if (build.get("assets_repo") or build.get("repo")) else [])],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    for _ in range(20):
+        if not released(tag):
+            break
+        new_work = bool(git("status", "--porcelain")) or (git("rev-list", "--count", f"{tag}..HEAD", check=False) or "0") != "0"
+        if not new_work:
+            step(f"{tag} is released already, and nothing has changed since: nothing to do.")
+            return
+        was, version = version, raise_version(cfg_path, cfg, version)
+        tag = (build.get("tag") or "v{version}").format(version=version)
+        step(f"{was} is out already and there is new work: this one is {version} (tag {tag})")
+    # One press does the lot: what isn't committed is committed, what isn't built (or was built before the last
+    # commit) is built, and then it is released. (For a team each of those would be its own step, checked.)
+    changed = git("status", "--porcelain")
+    if changed:
+        step(f"Committing what's changed ({len(changed.splitlines())} file(s))")
+        for line in changed.splitlines()[:12]:
+            print("    " + line, flush=True)
+        git("add", "-A")
+        git("commit", "-q", "-m", f"{cfg.get('name')} {version}")
+    # A clean room: a release is never made from the folder being worked in. The commit is checked out fresh, by
+    # itself, and every build is made from that: nothing uncommitted, untracked or left over can get in.
+    global CLEAN
+    commit = git("rev-parse", "HEAD")
+    slug = re.sub(r"[^a-z0-9]+", "", str(cfg.get("name") or "app").lower()) or "app"
+    room = Path.home() / ".cache" / "bob" / "clean" / slug
+    git("worktree", "prune", check=False)
+    git("worktree", "remove", "--force", str(room), check=False)
+    shutil.rmtree(room, ignore_errors=True)
+    room.parent.mkdir(parents=True, exist_ok=True)
+    step(f"A clean room: {commit[:7]} checked out by itself, and built from that")
+    git("worktree", "add", "--detach", str(room), commit)
+    since = time.time() - 2
+    files, builds, built_on = [], {b["name"]: b for b in cfg.get("builds") or []}, []
+
+    def made(b):
         d = Path(os.path.expanduser(b["results"])) if b.get("results") else out_dir(cfg, b)
         # (the picture Bob takes to check a build runs is not part of a release: and every build has one of the same name)
-        found = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json", "-shot.png"))] if d.is_dir() else []
-        if not found:
-            fail(f"nothing from the {name} build yet ({d}): build it first")
-        # what an earlier version left behind in the folder (gmen_0.2 beside gmen_0.3) stays behind: only a build
-        # with nothing new at all is out of date
-        stale = [f.name for f in found if f.stat().st_mtime < since]
-        found = [f for f in found if f.stat().st_mtime >= since]
-        if not found:
-            fail(f"the {name} build is older than the last commit ({', '.join(stale[:3])}): build it again first")
-        if stale:
-            print(f"    (left out, from an earlier build: {', '.join(stale)})", flush=True)
-        files += found
+        every = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json", "-shot.png"))] if d.is_dir() else []
+        # what an earlier build left behind in the folder (gmen_0.2 beside gmen_0.3) stays behind
+        return [f for f in every if f.stat().st_mtime >= since], [f.name for f in every if f.stat().st_mtime < since], d
+
+    try:
+        CLEAN = room
+        for name in build["assets"]:
+            b = builds.get(name)
+            if not b:
+                fail(f"Assets names {name!r}, but the recipe has no build called that")
+            run_build(cfg_path, cfg, b, install=False)
+            found, stale, d = made(b)
+            if not found:
+                fail(f"the {name} build made nothing new ({d})")
+            if stale:
+                print(f"    (left out, from an earlier build: {', '.join(stale)})", flush=True)
+            files += found
+            mname, m = where(b)
+            built_on.append(f"{name}: on {mname}" + (f" ({m.get('os')})" if m.get("os") else ""))
+    finally:
+        CLEAN = None
+        git("worktree", "remove", "--force", str(room), check=False)
+        shutil.rmtree(room, ignore_errors=True)
     base = Path(cfg_path).parent
     for extra in build.get("asset_files") or []:
         f = (base / extra).resolve()
@@ -404,10 +471,48 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
     twice = sorted({f.name for f in files if [g.name for g in files].count(f.name) > 1})
     if twice:
         fail(f"two builds both made {', '.join(twice)}: GitHub takes each name once, so one of them must change")
+    import hashlib
+    sums = {}
     for f in files:
         if not os.access(f, os.R_OK):                        # (a file copied back from Windows can come with no read bit)
             os.chmod(f, f.stat().st_mode | 0o644)
-        print(f"    {f.name}  ({f.stat().st_size // 1024:,} KB)", flush=True)
+        h = hashlib.sha256()
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        sums[f.name] = h.hexdigest()
+        print(f"    {f.name}  ({f.stat().st_size // 1024:,} KB)  sha256 {sums[f.name][:16]}…", flush=True)
+    # so anyone can check what they downloaded: the checksums, and exactly what it was built from and where
+    meta = Path.home() / ".cache" / "bob" / "clean" / f"{slug}-meta"
+    shutil.rmtree(meta, ignore_errors=True)
+    meta.mkdir(parents=True)
+    (meta / "SHA256SUMS").write_text("".join(f"{sums[n]}  {n}\n" for n in sorted(sums)), encoding="utf-8")
+    (meta / "BUILD.txt").write_text(
+        f"{cfg.get('name')} {version}\n"
+        f"tag:     {tag}\n"
+        f"commit:  {commit}\n"
+        f"built:   {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}\n"
+        f"how:     by Bob, from a fresh checkout of that commit and nothing else (no uncommitted or untracked files)\n"
+        + "".join(f"         {line}\n" for line in built_on)
+        + "check:   sha256sum -c SHA256SUMS     (Windows: certutil -hashfile FILE SHA256)\n", encoding="utf-8")
+    files += [meta / "SHA256SUMS", meta / "BUILD.txt"]
+    # and whose they are: the checksums signed with this computer's SSH key, which anyone can test against the
+    # owner's public keys on GitHub. (A key that asks for a pass phrase is left alone: no signature, and it says so.)
+    owner = ((build.get("assets_repo") or build.get("repo") or "").split("/") + [""])[0]
+    key = next((k for k in (Path.home() / ".ssh" / n for n in ("id_ed25519", "id_ecdsa", "id_rsa")) if k.is_file()), None)
+    signed = False
+    if key and subprocess.call(["ssh-keygen", "-y", "-P", "", "-f", str(key)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
+        signed = subprocess.call(["ssh-keygen", "-Y", "sign", "-f", str(key), "-n", "file", str(meta / "SHA256SUMS")],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0 and (meta / "SHA256SUMS.sig").is_file()
+    if signed:
+        files.append(meta / "SHA256SUMS.sig")
+        with open(meta / "BUILD.txt", "a", encoding="utf-8") as fh:
+            fh.write("signed:  SHA256SUMS.sig" + (f", by a key of github.com/{owner}. To test it:\n"
+                     f"         ssh-keygen -Y verify -f <(curl -s https://github.com/{owner}.keys | sed 's/^/{owner} /') "
+                     f"-I {owner} -n file -s SHA256SUMS.sig < SHA256SUMS\n" if owner else "\n"))
+        print("    SHA256SUMS signed with this computer's key", flush=True)
+    else:
+        print("    (not signed: no SSH key here that can sign without a pass phrase)", flush=True)
     if not git("ls-remote", "--tags", "origin", f"refs/tags/{tag}", check=False):
         if git("tag", "-l", tag):
             fail(f"the tag {tag} is here but not on GitHub: an old one? Remove it (git tag -d {tag}) or raise the version")
@@ -424,7 +529,9 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
         step(f"{tag} is released already: nothing new to do. Raise the version for the next " + ("release." if full else "fix."))
         return
     step(f"Publishing {tag} as a " + ("release" if full else "pre-release") + (f" on {repo}" if repo else ""))
-    notes = (f"Built by Bob from {git('rev-parse', '--short', 'HEAD')}." if full else
+    notes = (f"Built by Bob from a clean checkout of {commit}.\n\nTo check a download: its SHA-256 is in SHA256SUMS"
+             + (", which is signed (SHA256SUMS.sig)" if signed else "") + "; BUILD.txt says what it was built from, where, "
+             "and how to check." if full else
              f"A fix, built by Bob from {git('rev-parse', '--short', 'HEAD')} (not GitHub's clean build). "
              f"Apps offer it in About; the website's downloads stay on the last clean release.")
     # gh from a snap can't open anything under a hidden folder (~/.cache), so the files go up from a plain one
@@ -440,6 +547,15 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
         shutil.rmtree(stage, ignore_errors=True)
     if r.returncode != 0:
         fail("GitHub wouldn't take the release: " + (r.stderr or r.stdout).strip()[-300:])
+    # and read back: GitHub's own checksum of each file it now holds, against ours
+    back = gh_json("api", f"repos/{repo}/releases/tags/{tag}") if repo else None
+    theirs = {a.get("name"): str(a.get("digest") or "").replace("sha256:", "") for a in (back or {}).get("assets") or []}
+    wrong = [n for n in sums if theirs.get(n) and theirs[n] != sums[n]]
+    unseen = [n for n in sums if not theirs.get(n)]
+    if wrong:
+        fail(f"GitHub's copy does not match what was built: {', '.join(wrong)}")
+    step(f"Checked: GitHub holds {len(sums) - len(unseen)} of {len(sums)} files with the same SHA-256 as built"
+         + (f" ({len(unseen)} it gave no checksum for)" if unseen else ""))
     s = int(time.time() - STARTED)
     step(f"Released {tag} in {s // 60}m {s % 60:02d}s: {r.stdout.strip()}")
 
@@ -636,7 +752,10 @@ def run_build_now(cfg_path, cfg, build, install, name, m, kind):
             out = out_dir(cfg, build)
             if kind != "export":
                 out.mkdir(parents=True, exist_ok=True)
-            code = sh([sys.executable, *appbuild_args(str(cfg_path), build, platform, str(out))], cwd=REPO)
+            here, cfg_here = REPO, str(cfg_path)
+            if CLEAN:                                        # a release: built from the clean checkout, by its own copy of Bob
+                here, cfg_here = CLEAN, str(CLEAN / Path(cfg_path).resolve().relative_to(REPO))
+            code = sh([sys.executable, *appbuild_args(cfg_here, build, platform, str(out))], cwd=here)
             if code != 0:
                 sys.exit(code)
         else:
