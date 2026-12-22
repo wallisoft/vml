@@ -289,6 +289,8 @@ def github(cfg_path, cfg, build):
     repo = ["-R", build["repo"]] if build.get("repo") else []
     if incremental(build, version):
         return fix_release(cfg_path, cfg, build, version, tag)
+    if build.get("assets") and not workflow:                 # no workflow on GitHub builds this one: the builds here ARE the release
+        return fix_release(cfg_path, cfg, build, version, tag, full=True)
     step(f"{cfg.get('name')} {version}: a release on GitHub, tag {tag}")
     if subprocess.call(["gh", "auth", "status"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
         fail("the gh command isn't signed in (or isn't installed): see Bob's help, Getting started")
@@ -363,10 +365,11 @@ def incremental(build, version):
     return bool(build.get("assets")) and len(nums) >= 3 and nums[2] != "0"
 
 
-def fix_release(cfg_path, cfg, build, version, tag):
+def fix_release(cfg_path, cfg, build, version, tag, full=False):
     """Tag a fix and publish this computer's builds of it as a pre-release: apps see it as a fix (About offers it),
     while releases/latest, and so the website's downloads, stay on the last clean release."""
-    step(f"{cfg.get('name')} {version}: a fix, released from the builds here (tag {tag}, no clean build)")
+    step(f"{cfg.get('name')} {version}: " + ("a release from the builds here" if full else "a fix, released from the builds here")
+         + f" (tag {tag}, no clean build)")
     if subprocess.call(["gh", "auth", "status"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) != 0:
         fail("the gh command isn't signed in (or isn't installed): see Bob's help, Getting started")
     if git("status", "--porcelain", "--untracked-files=no"):
@@ -409,10 +412,11 @@ def fix_release(cfg_path, cfg, build, version, tag):
     repo = build.get("assets_repo") or build.get("repo") or ""
     where = ["-R", repo] if repo else []
     if subprocess.call(["gh", "release", "view", tag, *where], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0:
-        step(f"{tag} is released already: nothing new to do. Raise the version for the next fix.")
+        step(f"{tag} is released already: nothing new to do. Raise the version for the next " + ("release." if full else "fix."))
         return
-    step(f"Publishing {tag} as a pre-release" + (f" on {repo}" if repo else ""))
-    notes = (f"A fix, built by Bob from {git('rev-parse', '--short', 'HEAD')} (not GitHub's clean build). "
+    step(f"Publishing {tag} as a " + ("release" if full else "pre-release") + (f" on {repo}" if repo else ""))
+    notes = (f"Built by Bob from {git('rev-parse', '--short', 'HEAD')}." if full else
+             f"A fix, built by Bob from {git('rev-parse', '--short', 'HEAD')} (not GitHub's clean build). "
              f"Apps offer it in About; the website's downloads stay on the last clean release.")
     # gh from a snap can't open anything under a hidden folder (~/.cache), so the files go up from a plain one
     stage = Path.home() / f"bob-upload-{re.sub(r'[^A-Za-z0-9._-]', '', tag)}"
@@ -421,7 +425,7 @@ def fix_release(cfg_path, cfg, build, version, tag):
     try:
         for f in files:
             shutil.copy2(f, stage / f.name)
-        r = subprocess.run(["gh", "release", "create", tag, *where, "--prerelease", "--title", f"{cfg.get('name')} {version}",
+        r = subprocess.run(["gh", "release", "create", tag, *where, *([] if full else ["--prerelease"]), "--title", f"{cfg.get('name')} {version}",
                             "--notes", notes, *[str(stage / f.name) for f in files]], capture_output=True, text=True)
     finally:
         shutil.rmtree(stage, ignore_errors=True)
