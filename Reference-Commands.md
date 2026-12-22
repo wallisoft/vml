@@ -1234,9 +1234,9 @@ Translate a script between languages, for the editor's language switch and the d
 
 ### Tray
 
-`Vml("Tray", [tooltip], [menu], [handler])`
+`Vml("Tray", [tooltip], [menu], [handler], [icon])`
 
-An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked.
+An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked. icon: its own picture, when the window's is too detailed for so small a space: a file beside the form, or the desktop's own icon by name and then a file to use where there is none ("view-grid-symbolic, tray.png").
 
 ### TrayMessage
 

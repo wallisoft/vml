@@ -1,6 +1,6 @@
 # Commands reference
 
-Every `Vml()` command a script can call, in Visualised 1.14.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
+Every `Vml()` command a script can call, in Visualised 1.18.1. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
 
 A command is called as `Vml("Name", arguments...)` and returns text (`""` when there's nothing to say). Arguments in [brackets] can be left out. A command that goes wrong is logged and returns `""`: press **F12** while the designer runs your app to see every call and what came back.
 
@@ -720,17 +720,35 @@ Watch for a light going on and off through the phone's camera: each change runs 
 
 Hands-free head control: with it on, the camera follows the person's head and whichever control they rest on is chosen for them -- no touch, no mouse, no keyboard. It is all worked out on the device and no video ever leaves it. In the web and phone builds, where there is a camera; nothing happens on a computer without one. Give the form big, well-spaced buttons and this turns it into an accessible app anyone can drive by looking -- a communication board, a quiz, a remote. It controls this app only, not the computer.
 
+### HeadMouseClick
+
+`Vml("HeadMouseClick")`
+
+Choose whatever the head is pointing at now, as if it had been rested on: for a switch, a sound or a touch to do the choosing while the head only points (HeadMouseMode "point"). Returns "1" if it was pointing at something.
+
+### HeadMouseDwell
+
+`Vml("HeadMouseDwell", [milliseconds])`
+
+How long the head must rest on a control before it is chosen, in "dwell" mode. Default 1100.
+
 ### HeadMouseMode
 
 `Vml("HeadMouseMode", [mode])`
 
-How a control is chosen while head control is on: "dwell" (rest on it for a moment), "blink", "mouth" (open the mouth), or "sound" (make any noise). Default "dwell".
+How a control is chosen while head control is on: "dwell" (rest on it for a moment), "blink", "mouth" (open the mouth), or "sound" (make any noise). Default "dwell". "point" chooses nothing: the ring only follows the head, for a page where it is being set up.
+
+### HeadMouseSnap
+
+`Vml("HeadMouseSnap", [reach], [pull])`
+
+Snap to controls, for someone who finds it hard to hold the pointer on one. reach: how far outside a control the head can point and still be taken as on it, as a percentage of the screen's width (0, the default: no snap). pull: how far the ring is drawn from where the head points to that control's middle, 0 (not at all) to 100 (all the way).
 
 ### HeadMouseSpeed
 
-`Vml("HeadMouseSpeed", [percent])`
+`Vml("HeadMouseSpeed", [percent], [vertical])`
 
-How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a small, restful movement covers the whole form. Lower asks for even less movement. Default 30.
+How far the head must move to reach across the screen, as a percentage of a full sweep: 30 means a small, restful movement covers the whole form. Lower asks for even less movement (down to 2). Default 30. vertical is the same for up and down, for someone who nods less far than they turn; left out, it matches percent.
 
 ### OnScreenKeyboard
 
@@ -926,6 +944,12 @@ Open a debugger on another running Visualised app (by its pid; none: choose from
 
 Empty a ListBox or ComboBox.
 
+### Crypt
+
+`Vml("Crypt", [what], [a], [b], [c])`
+
+The arithmetic a device's protocol asks for, hex in and hex out, at once; "" if it can't be done. what: "sha1", "sha256", "md5" (a: the data); "hmac-sha256" (a: the key, b: the data); "aes-cbc-encrypt", "aes-cbc-decrypt" (a: the key, b: the iv, c: the data, padded as PKCS7); "random" (a: how many bytes).
+
 ### DebugApps
 
 `Vml("DebugApps")`
@@ -1090,6 +1114,18 @@ WatchSound hears nothing for this many milliseconds from now: call it just befor
 
 How many items a ListBox or ComboBox holds.
 
+### LanRequest
+
+`Vml("LanRequest", [method], [url], [headers], [body], [handler], [tag])`
+
+One web request to a device on the local network, for an app's own driver of a device (in Lua): nothing here knows what any device is. url is the device by its number (http://192.168.1.60/..., or https: its certificate is taken on trust); headers are lines ("Cookie: a=b"); body is hex, and so is the answer's, so that no byte is lost on the way. Redirects aren't followed. The handler (a script, or a Lua function) gets tag (whatever was given, to tell one answer from another), the status ("200"), the body as hex, the answer's headers as lines (names in small letters) and, if it couldn't, why not.
+
+### LanScan
+
+`Vml("LanScan", [ports], [handler], [tag])`
+
+What on this network has one of these ports open ("80" or "80,8080"; on a phone, its own hotspot's network too): the handler gets tag, JSON [{"host": "192.168.1.60", "port": 80}, ...] and, if it couldn't, why not. It takes a few seconds. A driver then asks each one what it is.
+
 ### LaunchedAtBoot
 
 `Vml("LaunchedAtBoot")`
@@ -1172,6 +1208,12 @@ Get a script language going that isn't there yet (the script editor asks when on
 
 Start this app when the user logs in ("true"), or not ("false").
 
+### TapoPlug
+
+`Vml("TapoPlug", [what], [host], [email], [password], [handler])`
+
+Switch a TP-Link Tapo smart plug or bulb from the phone, over the home Wi-Fi (on a computer the handler is told it needs the phone app, for now). The owner must have turned on Third-Party Compatibility in the Tapo app; email and password are their TP-Link account's, which the device checks. what: "find" (their devices on this network, as JSON [{"host", "name", "model", "on"}]) or "on", "off", "toggle", "state" for the device at host (answers "on" or "off"); and for a bulb "bright:60" (1 to 100), "up", "down" (a fifth brighter or dimmer), "colour:240:100" (hue 0 to 359, then how strong) or "white:2700" (2500 warm to 6500 cool), each of which turns it on. The handler gets the answer and, if it couldn't, why not.
+
 ### ToolsFolder
 
 `Vml("ToolsFolder")`
@@ -1192,9 +1234,9 @@ Translate a script between languages, for the editor's language switch and the d
 
 ### Tray
 
-`Vml("Tray", [tooltip], [menu], [handler])`
+`Vml("Tray", [tooltip], [menu], [handler], [icon])`
 
-An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked.
+An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked. icon: its own picture, when the window's is too detailed for so small a space: a file beside the form, or the desktop's own icon by name and then a file to use where there is none ("view-grid-symbolic, tray.png").
 
 ### TrayMessage
 
@@ -1212,4 +1254,4 @@ Listen through the phone's microphone for a sound that stands out from the room 
 
 Commands the designer itself is built from (its forms are VML too). Handy for tools that work on forms; most apps never need them.
 
-`AddDesignControl`, `AndroidKey`, `AndroidKeyRestore`, `AndroidKeySave`, `ClearDesign`, `DuplicateControl`, `ExportApk`, `ExportApp`, `ExportHtml`, `ExportVml`, `GetControlAt`, `GetControlEvents`, `GetControlTypes`, `GetCurrentControl`, `GetDesignMenu`, `GetDesignScript`, `GetFocusedControlName`, `GetResizeZone`, `GetSelectedControlName`, `ImportForm`, `ImportProject`, `ImportVml`, `LoadControlTemplate`, `MenuAddItem`, `MenuDeleteItem`, `PhonePairCode`, `PhoneShare`, `PhoneShareStatus`, `PhoneSize`, `PhonesNearby`, `PreviewDesign`, `PreviewInBrowser`, `PreviewOnPhone`, `ProjectAdd`, `ProjectClose`, `ProjectDatabase`, `ProjectInFolder`, `ProjectInfo`, `ProjectName`, `ProjectNew`, `ProjectOpen`, `ProjectPath`, `ProjectRemove`, `ProjectSetName`, `ProjectSetStartup`, `ProjectTree`, `Redo`, `RenameControl`, `RunProject`, `SelectControl`, `SetCurrentControl`, `SetDesignMenu`, `SetDesignScript`, `SetParent`, `ShowContextMenu`, `Undo`, `UndoMark`, `UndoReset`
+`AddDesignControl`, `AndroidKey`, `AndroidKeyRestore`, `AndroidKeySave`, `AndroidTv`, `ClearDesign`, `DuplicateControl`, `ExportApk`, `ExportApp`, `ExportHtml`, `ExportVml`, `GetControlAt`, `GetControlEvents`, `GetControlTypes`, `GetCurrentControl`, `GetDesignMenu`, `GetDesignScript`, `GetFocusedControlName`, `GetResizeZone`, `GetSelectedControlName`, `ImportForm`, `ImportProject`, `ImportVml`, `LoadControlTemplate`, `MenuAddItem`, `MenuDeleteItem`, `PhonePairCode`, `PhoneShare`, `PhoneShareStatus`, `PhoneSize`, `PhonesNearby`, `PreviewDesign`, `PreviewInBrowser`, `PreviewOnPhone`, `ProjectAdd`, `ProjectClose`, `ProjectDatabase`, `ProjectInFolder`, `ProjectInfo`, `ProjectName`, `ProjectNew`, `ProjectOpen`, `ProjectPath`, `ProjectRemove`, `ProjectSetName`, `ProjectSetStartup`, `ProjectTree`, `Redo`, `RenameControl`, `RunProject`, `SelectControl`, `SetCurrentControl`, `SetDesignMenu`, `SetDesignScript`, `SetParent`, `ShowContextMenu`, `Undo`, `UndoMark`, `UndoReset`
