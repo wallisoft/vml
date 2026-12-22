@@ -9,7 +9,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.4
+Version=0.5
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -166,6 +166,31 @@ function Gmen.Recent()
   return keys
 end
 
+-- The same list on gmen's icon in the dock (right-click it): on Linux that is a list of "actions" in the app's
+-- own menu entry, so a copy of the installed entry is kept in the user's folder with today's items in it.
+-- (Only for an installed gmen; Windows keeps such a list another way, which is not done yet.)
+function Gmen.Dock(order)
+  if WIN then return end
+  local base = Vml("FileRead", "/usr/share/applications/gmen.desktop") or ""
+  if trim(base) == "" then return end
+  local head = {}
+  for line in (base .. "\n"):gmatch("(.-)\r?\n") do
+    if line:match("^%[Desktop Action") then break end
+    if line ~= "" and not line:match("^Actions=") then head[#head + 1] = line end
+  end
+  local ids, blocks = {}, {}
+  for i, it in ipairs(order) do
+    if i > 12 then break end
+    local cmd = it.cmd:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("`", "\\`"):gsub("%$", "\\$"):gsub("%%", "%%%%")
+    ids[#ids + 1] = "g" .. i
+    blocks[#blocks + 1] = "[Desktop Action g" .. i .. "]\nName=" .. ((it.group and (it.group .. ": ") or "") .. it.label) ..
+      '\nExec=sh -c "' .. cmd .. '"\n'
+  end
+  local out = table.concat(head, "\n") .. "\nActions=" .. table.concat(ids, ";") .. (#ids > 0 and ";" or "") .. "\n\n" .. table.concat(blocks, "\n")
+  local path = HOME .. "/.local/share/applications/gmen.desktop"
+  if (Vml("FileRead", path) or "") ~= out then Vml("FileWrite", path, out) end
+end
+
 function Gmen.Render(text)
   local items = Gmen.Parse(text)
   Gmen.Text = text or ""
@@ -206,6 +231,10 @@ function Gmen.Render(text)
       end
     end
   end
+  local order, had = {}, {}                                  -- for the dock: recent first, then the rest as written
+  for _, label in ipairs(recent) do order[#order + 1] = Gmen.RecentMap[label]; had[Gmen.RecentMap[label]] = true end
+  for _, it in ipairs(items) do if not it.sep and not had[it] then order[#order + 1] = it end end
+  Gmen.Dock(order)
   local menu = {}
   for _, label in ipairs(recent) do menu[#menu + 1] = label end
   if #recent > 0 then menu[#menu + 1] = "-" end
