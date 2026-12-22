@@ -228,6 +228,10 @@ def shell(c, job, args):
 def answer(c, job):
     """One request, answered by this machine's apps."""
     app, command, args = job.get("app", ""), job.get("command", ""), job.get("args") or {}
+    caller = str(job.get("caller") or "")
+    if caller.startswith("agent:") and app != "gmen":         # an assistant's own key: only the menu written for it
+        return {"error": "an assistant's key can only use the menu written for it (the gmen app)"}
+    os.environ["VML_API_CALLER"] = caller                     # so an app's worker can see who asked (gmen: whose menu)
     try:
         if app == "topcat":                                   # the agent itself: who's here and what they can do
             if command == "apps":

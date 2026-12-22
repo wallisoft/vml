@@ -1,0 +1,281 @@
+# gmen: a tray launcher. Your own menu of commands, in the tray and in a window, the same on Linux and Windows.
+# The menu is one text file, ~/.config/gmen/menu.txt, one item per line:
+#     Label = command              an item
+#     Group > Label = command      an item inside a submenu called Group
+#     -                            a line across the menu
+#     # anything                   a note
+# Wayland included: launching needs none of the window control Wayland forbids. (Remembering where windows go is a
+# later job, for Windows and X11.) Menus for AI assistants live beside it in ~/.config/gmen/agents (see api.vml).
+
+@Window Gmen
+Title=gmen
+Version=0.2
+TitleBar=Own
+Accent=#7C3AED
+Width=470
+Height=660
+AppBar=true
+OnOpened=Start
+OnClosing=Closing
+
+@Canvas c
+Parent=Gmen
+Background=#0E0B16
+
+@Image imgHat
+Parent=c
+Canvas.Left=16
+Canvas.Top=10
+Width=60
+Height=50
+Stretch=Uniform
+Source=gmen.svg
+
+@TextBlock lblTitle
+Parent=c
+Canvas.Left=86
+Canvas.Top=20
+Width=300
+Height=34
+FontSize=24
+FontWeight=Bold
+Foreground=#C4B5FD
+Text=gmen
+
+@TextBlock lblHint
+Parent=c
+Canvas.Left=20
+Canvas.Top=64
+Width=430
+Height=34
+TextWrapping=Wrap
+FontSize=12
+Foreground=#A5B4FC
+Text=Double-click an item to start it. It is all on the tray icon's menu too.
+
+@ListBox lstMenu
+Parent=c
+Canvas.Left=20
+Canvas.Top=100
+Width=430
+Height=250
+FontSize=14
+ItemTrigger=DoubleClick
+OnDoubleClick=RunSel
+
+@Button btnRun
+Parent=c
+Canvas.Left=20
+Canvas.Top=358
+Width=140
+Height=32
+Content=Start it
+OnClick=RunSel
+
+@CheckBox chkBoot
+Parent=c
+Canvas.Left=176
+Canvas.Top=362
+Width=274
+Height=26
+Foreground=#D1D5DB
+Content=Start with the computer, in the tray
+OnClick=Boot
+
+@TextBlock lblEdit
+Parent=c
+Canvas.Left=20
+Canvas.Top=402
+Width=430
+Height=34
+TextWrapping=Wrap
+FontSize=12
+Foreground=#8B8A99
+Text=Your menu, one per line:  Label = command.  A submenu:  Group > Label = command.  A line across:  -
+
+@TextBox txtItems
+Parent=c
+Canvas.Left=20
+Canvas.Top=438
+Width=430
+Height=130
+FontSize=13
+AcceptsReturn=true
+TextWrapping=NoWrap
+Text=
+
+@Button btnSave
+Parent=c
+Canvas.Left=20
+Canvas.Top=578
+Width=210
+Height=36
+Content=Save menu
+OnClick=Save
+
+@Button btnAgents
+Parent=c
+Canvas.Left=240
+Canvas.Top=578
+Width=210
+Height=36
+Content=Assistants' menus…
+OnClick=Agents
+
+@Script Start
+Interpreter=lua
+<<LUA
+Gmen = Gmen or {}
+local HOME = os.getenv("HOME") or os.getenv("USERPROFILE") or "."
+local WIN = ((os.getenv("OS") or ""):find("Windows", 1, true) ~= nil) or (os.getenv("HOME") == nil and os.getenv("USERPROFILE") ~= nil)
+Gmen.DIR = HOME .. "/.config/gmen"
+Gmen.FILE = Gmen.DIR .. "/menu.txt"
+Gmen.Rows, Gmen.Map, Gmen.inTray = {}, {}, false
+
+local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+local function clean(s) return (trim(s):gsub("[|;>]", " ")) end       -- these three mean something to the tray menu
+local function hint(t) Vml("SetProperty", "lblHint", "Text", t) end
+
+-- the menu file's lines -> a list of {group?, label, cmd} and {sep=true}
+function Gmen.Parse(text)
+  local items = {}
+  for line in ((text or "") .. "\n"):gmatch("(.-)\r?\n") do
+    line = trim(line)
+    if line == "-" then
+      items[#items + 1] = { sep = true }
+    elseif line ~= "" and line:sub(1, 1) ~= "#" then
+      local label, cmd = line:match("^(.-)%s*=%s*(.+)$")
+      if label and trim(label) ~= "" and trim(cmd) ~= "" then
+        local group, name = label:match("^(.-)%s*>%s*(.+)$")
+        if group and trim(group) == "" then group = nil end
+        items[#items + 1] = { group = group and clean(group) or nil, label = clean(name or label), cmd = trim(cmd) }
+      end
+    end
+  end
+  return items
+end
+
+-- the list in the window, and the same menu on the tray icon
+function Gmen.Render(text)
+  local items = Gmen.Parse(text)
+  Gmen.Rows, Gmen.Map = {}, {}
+  Vml("ClearItems", "lstMenu")
+  local top, groups, seen = {}, {}, {}
+  for _, it in ipairs(items) do
+    if it.sep then
+      top[#top + 1] = "-"
+    else
+      Vml("AddItem", "lstMenu", (it.group and (it.group .. "  ›  ") or "") .. it.label)
+      Gmen.Rows[#Gmen.Rows + 1] = it
+      if it.group then
+        if not seen[it.group] then
+          seen[it.group] = {}
+          groups[#groups + 1] = it.group
+          top[#top + 1] = { group = it.group }
+        end
+        table.insert(seen[it.group], it.label)
+        Gmen.Map[it.group .. ">" .. it.label] = it
+      else
+        top[#top + 1] = it.label
+        Gmen.Map[it.label] = it
+      end
+    end
+  end
+  local menu = {}
+  for _, t in ipairs(top) do
+    menu[#menu + 1] = type(t) == "table" and (t.group .. ">" .. table.concat(seen[t.group], ";")) or t
+  end
+  if #menu > 0 then menu[#menu + 1] = "-" end
+  menu[#menu + 1] = "Open gmen"
+  menu[#menu + 1] = "Exit"
+  Gmen.inTray = (Vml("Tray", "gmen: " .. #Gmen.Rows .. " on the menu", table.concat(menu, "|"), "TrayPick") or "") == ""
+  return #Gmen.Rows
+end
+
+function Gmen.Run(it)
+  if not it or not it.cmd or it.cmd == "" then return end
+  Vml("RunProcess", it.cmd)
+  hint("Started: " .. it.label)
+end
+
+function Gmen.Save(text)
+  Vml("FileWrite", Gmen.FILE, text)
+  return Gmen.Render(text)
+end
+
+-- first run: the menu from the older gmen if there is one, else a few things every machine has
+local text = Vml("FileRead", Gmen.FILE) or ""
+if trim(text) == "" then
+  text = Vml("GetSetting", "gmen.items") or ""
+  if trim(text) == "" then
+    if WIN then
+      text = "Files = explorer .\nBrowser = cmd /c start https://visualised.io\nNotepad = notepad\n-\nTools > Terminal = cmd /c start cmd\nTools > Task Manager = taskmgr"
+    else
+      text = "Files = xdg-open .\nBrowser = xdg-open https://visualised.io\n-\nTools > Terminal = x-terminal-emulator\nTools > System monitor = gnome-system-monitor"
+    end
+  end
+  Vml("FileWrite", Gmen.FILE, text)
+end
+Vml("SetProperty", "txtItems", "Text", text)
+Gmen.Render(text)
+Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
+if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
+LUA
+
+@Script Save
+Interpreter=lua
+<<LUA
+local n = Gmen.Save(Vml("GetProperty", "txtItems", "Text") or "")
+Vml("SetProperty", "lblHint", "Text", "Saved: " .. n .. " on the menu. Double-click one to start it.")
+LUA
+
+@Script RunSel
+Interpreter=lua
+<<LUA
+local i = tonumber(Vml("GetProperty", "lstMenu", "SelectedIndex") or "-1") or -1
+if i >= 0 then Gmen.Run(Gmen.Rows[i + 1]) else Vml("SetProperty", "lblHint", "Text", "Pick an item first.") end
+LUA
+
+@Script TrayPick
+Interpreter=lua
+<<LUA
+local what = (args or {})[1] or ""
+if what == "open" or what == "Open gmen" then
+  Vml("ShowForm", "Gmen")
+elseif what == "Exit" then
+  Vml("Quit")
+elseif Gmen.Map[what] then
+  Gmen.Run(Gmen.Map[what])
+end
+LUA
+
+@Script Boot
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkBoot", "IsChecked") or "") == "true"
+Vml("StartAtBoot", tostring(on))
+Vml("SetSetting", "gmen.at_boot", on and "on" or "off")
+Vml("SetProperty", "lblHint", "Text", on and "gmen will start with the computer, in the tray." or "gmen will not start with the computer.")
+LUA
+
+@Script Closing
+Interpreter=lua
+<<LUA
+-- closing the window leaves gmen in the tray (Exit on its menu really stops it)
+if Gmen.inTray then
+  Vml("CancelClose")
+  Vml("HideForm", "Gmen")
+end
+LUA
+
+@Script Agents
+Interpreter=lua
+<<LUA
+-- menus for AI assistants: one file each, NAME.menu, in the same Label = command form (? in front: ask me first)
+local dir = Gmen.DIR .. "/agents"
+if Vml("FileExists", dir .. "/README.txt") ~= "true" then
+  Vml("FileWrite", dir .. "/README.txt", "Menus for AI assistants. One file per assistant, called NAME.menu.\nOne item per line:   Label = command\nStart a line with ? and that item waits for your yes each time:   ? Label = command\nAn assistant can start only what is on its own menu. Your own menu (menu.txt) is never shown to it.\n")
+end
+local why = Vml("OpenFolder", dir) or ""
+if why ~= "" then Vml("SetProperty", "lblHint", "Text", "The folder is " .. dir) end
+LUA

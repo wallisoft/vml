@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -8 180 150" fill="none">
+<g transform="rotate(-13 80 72)">
+  <!-- brim: a back lip for depth, then the top face -->
+  <ellipse cx="80" cy="94" rx="74" ry="20" fill="#4C1D95"/>
+  <ellipse cx="80" cy="88" rx="74" ry="19" fill="#7C3AED"/>
+  <!-- a soft sheen across the front of the brim -->
+  <path d="M18 90 C40 100 60 103 80 103 C100 103 120 100 142 90 C120 96 100 98 80 98 C60 98 40 96 18 90 Z" fill="#8B5CF6" opacity="0.5"/>
+  <!-- crown -->
+  <path d="M34 88 C34 52 46 28 80 28 C114 28 126 52 126 88 C110 94 96 96 80 96 C64 96 50 94 34 88 Z" fill="#8B5CF6"/>
+  <!-- pinched top: the lengthwise dent and a front pinch -->
+  <path d="M48 40 C57 32 66 32 73 39 C77 35 83 35 87 39 C94 32 103 32 112 40 C104 36 96 39 90 45 C84 40 76 40 70 45 C64 39 56 36 48 40 Z" fill="#6D28D9"/>
+  <!-- hat band -->
+  <path d="M34 78 C50 86 64 88 80 88 C96 88 110 86 126 78 L126 87 C110 94 96 96 80 96 C64 96 50 94 34 87 Z" fill="#3B1366"/>
+  <!-- the band's little buckle -->
+  <rect x="73" y="81" width="14" height="10" rx="2" fill="#C4B5FD"/>
+  <rect x="76" y="84" width="8" height="4" rx="1" fill="#6D28D9"/>
+</g>
+</svg>

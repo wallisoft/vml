@@ -33,7 +33,7 @@ function api_user(): ?int {
     if (!is_file($f) || !is_file('/var/www/shared/TinyDb.php')) return null;
     try {
         require_once $f;
-        $uid = TinyApiAuth::authenticateAny();   // reads the Bearer header itself
+        $uid = TinyApiAuth::authenticateAny(true);   // reads the Bearer header itself
         return $uid ? (int)$uid : null;
     } catch (\Throwable $e) {
         return null;
@@ -42,6 +42,17 @@ function api_user(): ?int {
 
 // Returns [kind, name, owner] where owner is the caller's TinyWeb user_id (int) when the token is an API key,
 // or null for a machine or a legacy hub caller (which stays unscoped).
+// An assistant's own key: a TinyWeb API key whose label is "agent:NAME". Such a caller can only ask gmen for the
+// menu written for NAME on a machine (~/.config/gmen/agents/NAME.menu): no shell, no other app, never a machine.
+// If the label cannot be read we refuse, so an assistant's key is never mistaken for its owner's.
+function agent_name(string $given): ?string {
+    try {
+        $s = \TinyDb::web()->prepare("SELECT label FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL LIMIT 1");
+        $s->execute([hash('sha256', $given)]);
+        $label = (string)$s->fetchColumn();
+    } catch (\Throwable $e) { out(['error' => 'the hub cannot check that key just now'], 503); }
+    return preg_match('/^agent:([a-z0-9][a-z0-9_-]{0,39})$/i', $label, $m) ? strtolower($m[1]) : null;
+}
 function who(PDO $pdo): array {
     $t = json_decode((string)@file_get_contents(TOKENS), true) ?: [];
     $h = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
@@ -55,7 +66,10 @@ function who(PDO $pdo): array {
         ? ['caller', 'u' . (int)$r['adopted'], (int)$r['adopted']]     // this key was adopted into an account
         : ['caller', 'anon' . (int)$r['id'], -(int)$r['id']];          // an anonymous owner (negative id, its own namespace)
     $uid = api_user();
-    if ($uid !== null) return ['caller', 'u' . $uid, $uid];
+    if ($uid !== null) {                                 // a key labelled "agent:NAME" is an assistant's own key: it is NAME, and is held to NAME's menu
+        $an = agent_name($given);
+        return ['caller', $an !== null ? 'agent:' . $an : 'u' . $uid, $uid];
+    }
     out(['error' => 'not a token TopCat knows (a caller uses their TinyWeb API key)'], 401);
 }
 
@@ -95,6 +109,8 @@ if ($a === 'mint') {
 }
 
 [$kind, $name, $owner] = who($pdo);
+$agent = ($kind === 'caller' && str_starts_with($name, 'agent:'));
+if ($agent && !in_array($a, ['call', 'result', 'machines'], true)) out(['error' => "an assistant's key can only ask for its menu"], 403);
 
 // A machine checking in (next) or answering (answer). Two ways authenticate: a legacy per-machine token (it names
 // itself), OR a caller holding an owner key / TinyWeb API key (it names itself in the body, and the machine is
@@ -219,6 +235,7 @@ if ($a === 'call') {
     $b = body();
     foreach (['machine', 'app', 'command'] as $k) if (!preg_match('/^[\w.-]{1,64}$/', (string)($b[$k] ?? ''))) out(['error' => "$k?"], 400);
     if (!owns($pdo, $owner, (string)$b['machine'])) out(['error' => 'not your machine (claim it first with ?a=claim)'], 403);
+    if ($agent && $b['app'] !== 'gmen') out(['error' => "an assistant's key can only use the menu written for it (the gmen app)"], 403);
     $pdo->prepare('INSERT INTO requests (machine, caller, app, command, args, yes, asked) VALUES (?, ?, ?, ?, ?, ?, ?)')
         ->execute([$b['machine'], $name, $b['app'], $b['command'], json_encode($b['args'] ?? new stdClass()), !empty($b['yes']) ? 1 : 0, microtime(true)]);
     out(result($pdo, (int)$pdo->lastInsertId(), 50));

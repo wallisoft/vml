@@ -1,0 +1,37 @@
+# gmen's API: what another program (vml mcp, TopCat, an AI assistant) may ask of gmen. See vml/appapi.py for the shape.
+# An assistant never gets your own menu. It gets a menu you wrote for it: a file in ~/.config/gmen/agents/NAME.menu,
+# one item per line as  Label = command.  Start a line with ? and that item waits for your yes each time.
+# What is on its menu is all it can start; what is not there, it cannot.
+@Api gmen
+Run=python3 tools/gmen/gmen_api.py
+About=Start the apps on a menu you wrote for an assistant, and see what windows are open
+
+@Command menus
+Level=look
+About=The menus written for assistants on this machine, and how many items each has
+Run=menus
+
+@Command menu
+Level=look
+About=What is on one menu: each item's label, and whether it waits for the person's yes (the commands stay private)
+Param=menu:text:The menu's name
+Run=menu {menu}
+
+@Command run
+Level=do
+About=Start one item from a menu (not the ones marked to ask first)
+Param=menu:text:The menu's name
+Param=item:text:The item's label, as the menu shows it
+Run=run {menu} {item}
+
+@Command run-ask
+Level=ask
+About=Start an item that is marked to ask first: it runs only with the person's yes
+Param=menu:text:The menu's name
+Param=item:text:The item's label, as the menu shows it
+Run=run {menu} {item} --yes
+
+@Command windows
+Level=look
+About=The windows open on this machine: title, screen position and size (on Wayland only the older X11 apps can be seen)
+Run=windows
