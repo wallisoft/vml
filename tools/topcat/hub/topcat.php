@@ -62,7 +62,10 @@ function who(PDO $pdo): array {
     foreach (($t['callers'] ?? []) as $name => $tok) if (hash_equals((string)$tok, $given)) return ['caller', (string)$name, null];
     $aq = $pdo->prepare('SELECT id, adopted FROM anon WHERE key = ?');
     $aq->execute([hash('sha256', $given)]);
-    if ($r = $aq->fetch()) return $r['adopted'] !== null
+    $r = $aq->fetch();
+    $aq->closeCursor();          // a SELECT left half-read keeps this connection's view of the database open, and every later
+                                 // write then fails at once with "database is locked" as soon as another machine has written
+    if ($r) return $r['adopted'] !== null
         ? ['caller', 'u' . (int)$r['adopted'], (int)$r['adopted']]     // this key was adopted into an account
         : ['caller', 'anon' . (int)$r['id'], -(int)$r['id']];          // an anonymous owner (negative id, its own namespace)
     $uid = api_user();
@@ -122,10 +125,17 @@ if ($machine_mode) {
         $mname = $name;
     } else {
         $mname = (string)($b['machine'] ?? '');
+        if ($mname === '' && $a === 'answer') {            // an agent up to 0.3 does not say which machine is answering:
+            $q = $pdo->prepare('SELECT machine FROM requests WHERE id = ?');   // it is the one the request was for
+            $q->execute([(int)($b['id'] ?? 0)]);
+            $mname = (string)$q->fetchColumn();
+            $q->closeCursor();
+        }
         if (!preg_match('/^[\w.-]{1,64}$/', $mname)) out(['error' => 'machine name?'], 400);
         $chk = $pdo->prepare('SELECT owner FROM machines WHERE name = ?');
         $chk->execute([$mname]);
         $ex = $chk->fetch();
+        $chk->closeCursor();     // (same reason as in who())
         if ($ex && $ex['owner'] !== null && (int)$ex['owner'] !== $owner) out(['error' => 'a machine called that is owned by someone else'], 403);
     }
     if ($a === 'next') {

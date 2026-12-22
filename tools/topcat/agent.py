@@ -265,7 +265,7 @@ def run():
             if job.get("id"):
                 say("asked:", job.get("app"), job.get("command"), json.dumps(job.get("args"))[:120])
                 result = answer(c, job)
-                post(c, "answer", {"id": job["id"], "result": result})
+                post(c, "answer", {"id": job["id"], "machine": c["machine"], "result": result})
                 record(job, result, level_of(job))
                 if isinstance(result, dict) and result.get("job"):
                     watch(job, result["job"])
