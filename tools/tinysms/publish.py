@@ -5,6 +5,8 @@
 
 Refuses an app that isn't VERSION (build Android first). Copies it to tw1 and checks what the site then serves.
 """
+import shutil
+import re
 import hashlib, subprocess, sys, zipfile
 from pathlib import Path
 
@@ -24,8 +26,14 @@ def main(argv):
         if version.encode("utf-16-le") not in z.read("AndroidManifest.xml"):
             print(f"The app Bob last built isn't {version}: build Android, then press this again."); return 1
     mine = hashlib.sha256(APK.read_bytes()).hexdigest()
+    safe = re.sub(r"[^0-9A-Za-z.]", "", version)
+    kept = WHERE.replace("TinySMS.apk", f"TinySMS-{safe}.apk")
+    shutil.copy2(APK, APK.with_name(f"TinySMS-{safe}.apk"))               # and here, beside Bob's own
     for cmd in (["scp", "-q", str(APK), f"{HOST}:/tmp/TinySMS.apk"],
-                ["ssh", HOST, f"sudo install -o www-data -g www-data -m 644 /tmp/TinySMS.apk {WHERE} && rm /tmp/TinySMS.apk"]):
+                # the newest is TinySMS.apk, and each version stays beside it under its own name (TinySMS-2.12.apk),
+                # so a later build never writes over one that is out there
+                ["ssh", HOST, f"sudo install -o www-data -g www-data -m 644 /tmp/TinySMS.apk {WHERE} && "
+                              f"sudo install -o www-data -g www-data -m 644 /tmp/TinySMS.apk {kept} && rm /tmp/TinySMS.apk"]):
         done = subprocess.run(cmd, capture_output=True, text=True)
         if done.returncode != 0:
             print("It didn't get there: " + (done.stderr or done.stdout).strip()[-300:]); return 1
@@ -34,6 +42,7 @@ def main(argv):
     if theirs != mine:
         print(f"Copied, but {URL} isn't serving it (a cache?)."); return 1
     print(f"TinySMS {version} ({APK.stat().st_size // 1024} KB) is at {URL}")
+    print(f"    kept as {URL.replace('TinySMS.apk', 'TinySMS-' + safe + '.apk')}")
     return 0
 
 
