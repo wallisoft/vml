@@ -980,6 +980,8 @@ def main():
                         "uses_install": "{install}" in b.get("run", ""),
                         "tag": (b.get("tag") or "v{version}").format(version=version_of(cfg_path, cfg)) if b.get("kind") == "github" else "",
                         "fix": b.get("kind") == "github" and incremental(b, version_of(cfg_path, cfg)),
+                        # released from this computer's builds, with no workflow on GitHub to build it
+                        "local": b.get("kind") == "github" and bool(b.get("assets")) and not b.get("workflow"),
                         "out": os.path.expanduser(b["results"]) if b.get("results") and b.get("kind") == "script" else str(out_dir(cfg, b))})
         print(json.dumps({"name": cfg.get("name"), "version": version_of(cfg_path, cfg), "builds": out,
                           "machines_file": str(MACHINES)}))

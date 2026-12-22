@@ -733,7 +733,11 @@ if Vml("GetSetting", "bob_kind_" .. i) == "github" then          -- a release: s
     local tag = b.tag or ""
     local out = tag ~= "" and Vml("Shell", 'cd "' .. Vml("RunScript", "Repo") .. '" && git ls-remote --tags origin "refs/tags/' .. tag .. '" 2>/dev/null') or ""
     local yes
-    if out ~= nil and out:find(tag, 1, true) then                -- that version's out already: a look at its run, not a release
+    if b["local"] and not b.fix then                             -- no build on GitHub for this one: this computer's builds are the release
+        yes = Vml("ConfirmDialog", "Release " .. Vml("GetSetting", "bob_name") .. " " .. (info.version or "") .. " on GitHub, as " .. tag .. "?\n\n" ..
+            "Bob publishes this computer's builds of it as the release (nothing is built on GitHub). " ..
+            "If " .. tag .. " is released already, nothing happens.\n\nBuild it here first (Build all).", "Release")
+    elseif out ~= nil and out:find(tag, 1, true) and not b.fix then   -- that version's out already: a look at its run, not a release
         yes = Vml("ConfirmDialog", tag .. " is on GitHub already, so this would be no new release: Bob just shows how its run went.\n\n" ..
             "For a new release, raise the version first. Look at " .. tag .. "'s run?", "Released already")
     elseif b.fix then                                           -- a fix: from the builds here, no clean build
