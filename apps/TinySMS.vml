@@ -39,7 +39,7 @@
 
 @Window TinySMS
 Title=TinySMS
-Version=2.11
+Version=2.12
 Width=360
 Height=640
 OnOpened=Start
@@ -677,6 +677,7 @@ Sending = nil           -- the message being sent: { id, to, text, more }
 Lines = {}              -- what it has done, newest first
 Sent, Replies, Failed = 0, 0, 0
 HeardQ = {}             -- texts that arrived, waiting for their sender's name to be looked up
+HeardNameQ = {}         -- and those that came with a name only (an RCS chat), waiting for that person's number
 Asked = 0               -- when RunInBackground was last asked (it lasts six hours from then)
 
 function Kept(key) return Vml("GetSetting", key) end
@@ -1145,8 +1146,27 @@ if from == "" then return Note(text) end                  -- it couldn't listen:
 Replies = Replies + 1
 Counts()
 Note("Text from " .. Masked(from) .. ".")
+-- A chat app's notice (an RCS chat) names the sender as the phone shows them, not by number. The number is in
+-- this phone's address book, so it is found here: the server is never left to guess whose message it is.
+if #(tostring(from):gsub("%D", "")) < 6 then
+  HeardNameQ[#HeardNameQ + 1] = { from = from, body = text }
+  return Vml("LookupNumber", from, (LastNumbers and LastNumbers()[from]) or "", "HeardNumbered")
+end
 HeardQ[#HeardQ + 1] = { from = from, body = text }
 Vml("LookupNames", json.encode({ from }), "HeardNamed")
+LUA
+
+@Script HeardNumbered
+Interpreter=lua
+<<LUA
+local m = table.remove(HeardNameQ, 1)
+if not m then return end
+local number = args[1] or ""
+if #(number:gsub("%D", "")) >= 6 then
+  Server("sms_received", { from_number = number, body = m.body, from_name = m.from }, "Forwarded")
+else                                                        -- nobody of that name here: the server is told so
+  Server("sms_received", { from_number = m.from, body = m.body, from_name = "", unknown_sender = true }, "Forwarded")
+end
 LUA
 
 @Script Forwarded
