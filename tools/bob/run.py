@@ -382,7 +382,8 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
         if not b:
             fail(f"Assets names {name!r}, but the recipe has no build called that")
         d = Path(os.path.expanduser(b["results"])) if b.get("results") else out_dir(cfg, b)
-        found = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json"))] if d.is_dir() else []
+        # (the picture Bob takes to check a build runs is not part of a release: and every build has one of the same name)
+        found = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json", "-shot.png"))] if d.is_dir() else []
         if not found:
             fail(f"nothing from the {name} build yet ({d}): build it first")
         stale = [f.name for f in found if f.stat().st_mtime < since]
@@ -395,6 +396,9 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
         if not f.is_file():
             fail(f"AssetFiles names {extra}, which isn't there")
         files.append(f)
+    twice = sorted({f.name for f in files if [g.name for g in files].count(f.name) > 1})
+    if twice:
+        fail(f"two builds both made {', '.join(twice)}: GitHub takes each name once, so one of them must change")
     for f in files:
         if not os.access(f, os.R_OK):                        # (a file copied back from Windows can come with no read bit)
             os.chmod(f, f.stat().st_mode | 0o644)
@@ -452,7 +456,7 @@ def build_release(cfg_path, cfg, build, version):
         if not b:
             fail(f"Assets names {name!r}, but the recipe has no build called that")
         d = Path(os.path.expanduser(b["results"])) if b.get("results") else out_dir(cfg, b)
-        found = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json"))] if d.is_dir() else []
+        found = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json", "-shot.png"))] if d.is_dir() else []
         if not found:
             fail(f"nothing from the {name} build yet ({d}): build it first")
         files += found
@@ -462,6 +466,9 @@ def build_release(cfg_path, cfg, build, version):
         if not f.is_file():
             fail(f"AssetFiles names {extra}, which isn't there")
         files.append(f)
+    twice = sorted({f.name for f in files if [g.name for g in files].count(f.name) > 1})
+    if twice:
+        fail(f"two builds both made {', '.join(twice)}: GitHub takes each name once, so one of them must change")
     for f in files:
         if not os.access(f, os.R_OK):                        # (a file copied back from Windows can come with no read bit)
             os.chmod(f, f.stat().st_mode | 0o644)
