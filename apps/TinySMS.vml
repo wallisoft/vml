@@ -39,7 +39,7 @@
 
 @Window TinySMS
 Title=TinySMS
-Version=2.12
+Version=2.12.1
 Width=360
 Height=640
 OnOpened=Start
@@ -69,7 +69,7 @@ Text=
 @TextBlock lblTitle
 Parent=c
 Canvas.Left=16
-Canvas.Top=14
+Canvas.Top=7
 Width=150
 Height=30
 FontSize=21
@@ -77,13 +77,15 @@ FontWeight=Bold
 Foreground=#FFFFFF
 Text=TinySMS
 
+# (under the name, not beside it: a phone's own lettering is wider than the designer's, and beside it the
+# version ended up underneath the name)
 @TextBlock lblVer
 Parent=c
-Canvas.Left=104
-Canvas.Top=23
-Width=60
-Height=18
-FontSize=12
+Canvas.Left=17
+Canvas.Top=35
+Width=120
+Height=16
+FontSize=11
 Foreground=#99F6E4
 Text=
 
@@ -661,7 +663,7 @@ Interpreter=lua
 <<LUA
 json = require("dkjson")
 API = "https://tiny-web.uk/api/device.php"
-VERSION = "2.11"         -- keep with the Window's Version above: shown at the top, and told to the server
+VERSION = "2.12.1"        -- keep with the Window's Version above: shown at the top, and told to the server
 CONSOLE = "https://tiny-web.uk/api/console.php"
 SIGNUP = "https://tiny-web.uk/api/app-signup.php"
 Signup = nil            -- an account being made here: { secret, code, phone, email, polls }

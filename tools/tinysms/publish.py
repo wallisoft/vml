@@ -20,6 +20,12 @@ def main(argv):
     if len(argv) != 1:
         print(__doc__); return 2
     version = argv[0]
+    # the app says its version in two places (the Window's Version, and VERSION in its script, which is what it
+    # shows and tells the server): out of step, a phone shows the old number for the new app
+    src = Path(__file__).resolve().parents[2] / "apps" / "TinySMS.vml"
+    said = re.search(r'^VERSION = "([^"]+)"', src.read_text(encoding="utf-8"), re.M)
+    if not said or said.group(1) != version:
+        print(f"TinySMS.vml's script says VERSION = {said.group(1) if said else '?'}, but its Version is {version}: make them the same, build Android, then press this again."); return 1
     if not APK.is_file():
         print(f"There's no app to offer yet ({APK}): build Android first."); return 1
     with zipfile.ZipFile(APK) as z:
