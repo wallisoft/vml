@@ -129,6 +129,7 @@ Interpreter=lua
 Gmen = Gmen or {}
 local HOME = os.getenv("HOME") or os.getenv("USERPROFILE") or "."
 local WIN = ((os.getenv("OS") or ""):find("Windows", 1, true) ~= nil) or (os.getenv("HOME") == nil and os.getenv("USERPROFILE") ~= nil)
+Gmen.WIN = WIN
 Gmen.DIR = HOME .. "/.config/gmen"
 Gmen.FILE = Gmen.DIR .. "/menu.txt"
 Gmen.Rows, Gmen.Map, Gmen.inTray = {}, {}, false
@@ -283,6 +284,26 @@ Vml("SetProperty", "txtItems", "Text", text)
 Gmen.Render(text)
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
+Vml("RunScript", "DockAsk")
+LUA
+
+@Script DockAsk
+Interpreter=lua
+<<LUA
+-- Once, on a Linux desktop with a dock that keeps favourites (Ubuntu's): offer to put gmen there, where a
+-- right-click shows the menu. Asked one time only, whatever the answer, and never when started with the computer.
+if Gmen.WIN or Vml("GetSetting", "gmen.dock_asked") == "yes" or Vml("LaunchedAtBoot") == "true" then return end
+if ((Vml("FileRead", "/usr/share/applications/gmen.desktop") or ""):gsub("%s", "")) == "" then return end   -- not installed
+local cur = (Vml("Shell", "gsettings get org.gnome.shell favorite-apps 2>/dev/null") or ""):gsub("%s+$", "")
+if cur == "" then return end                                   -- no such dock here
+Vml("SetSetting", "gmen.dock_asked", "yes")
+if cur:find("'gmen.desktop'", 1, true) then return end
+local yes = Vml("ConfirmDialog", "Put gmen in the dock?\n\nRight-click it there and your menu is one click away, " ..
+  "most recent first. You can take it off again like any other icon.", "gmen")
+if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+local new = (cur == "@as []" or cur == "[]") and "['gmen.desktop']" or (cur:gsub("%]$", ", 'gmen.desktop']"))
+Vml("Shell", 'gsettings set org.gnome.shell favorite-apps "' .. new .. '"')
+Vml("SetProperty", "lblHint", "Text", "gmen is in the dock: right-click it for your menu.")
 LUA
 
 @Script Save
