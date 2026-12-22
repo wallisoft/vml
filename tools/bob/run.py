@@ -307,7 +307,7 @@ def github(cfg_path, cfg, build):
             step(f"Pushing {branch} first ({ahead} commit{'s' if ahead != '1' else ''} GitHub hasn't got)")
             git("push", "origin", branch)
         step(f"Tagging {git('rev-parse', '--short', 'HEAD')} as {tag} and pushing it")
-        git("tag", tag)
+        git("tag", "-m", f"{cfg.get('name')} {version}", tag)
         git("push", "origin", tag)
     else:
         last = gh_json("run", "list", *repo, "--branch", tag, "--limit", "1", "--json", "status,conclusion,url,createdAt",
@@ -521,7 +521,7 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
             step(f"Pushing {branch} first")
             git("push", "origin", branch)
         step(f"Tagging {git('rev-parse', '--short', 'HEAD')} as {tag} and pushing it")
-        git("tag", tag)
+        git("tag", "-m", f"{cfg.get('name')} {version}", tag)
         git("push", "origin", tag)
     repo = build.get("assets_repo") or build.get("repo") or ""
     where = ["-R", repo] if repo else []
