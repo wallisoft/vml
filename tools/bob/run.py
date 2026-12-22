@@ -386,9 +386,14 @@ def fix_release(cfg_path, cfg, build, version, tag, full=False):
         found = [f for f in sorted(d.glob("*")) if f.is_file() and not f.name.endswith((".log", ".json", "-shot.png"))] if d.is_dir() else []
         if not found:
             fail(f"nothing from the {name} build yet ({d}): build it first")
+        # what an earlier version left behind in the folder (gmen_0.2 beside gmen_0.3) stays behind: only a build
+        # with nothing new at all is out of date
         stale = [f.name for f in found if f.stat().st_mtime < since]
-        if stale:
+        found = [f for f in found if f.stat().st_mtime >= since]
+        if not found:
             fail(f"the {name} build is older than the last commit ({', '.join(stale[:3])}): build it again first")
+        if stale:
+            print(f"    (left out, from an earlier build: {', '.join(stale)})", flush=True)
         files += found
     base = Path(cfg_path).parent
     for extra in build.get("asset_files") or []:
