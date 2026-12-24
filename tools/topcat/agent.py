@@ -252,6 +252,7 @@ def gmen_worker():
         spec = importlib.util.spec_from_file_location("gmen_api", path)
         _GMEN = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(_GMEN)
+        _GMEN.AGENT = "assistant"                              # one menu, the one gmen's window shows: assistant.menu
     return _GMEN
 
 
