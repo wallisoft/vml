@@ -24,8 +24,40 @@ def mine(menu):
     return False
 
 
+HELD = None                                                  # (handle() collects the answer here instead of printing it)
+
+
 def out(x):
-    print(json.dumps(x))
+    global HELD
+    if HELD is not None:
+        HELD.append(x)
+    else:
+        print(json.dumps(x))
+
+
+def handle(command, args, yes=False):
+    """The same answers without a second program: for gmen's own agent, which has no Python beside it to run this
+    file with. command: menus | menu | run | windows; args: {"menu": ..., "item": ...}; yes: the person said yes."""
+    global HELD
+    HELD = []
+    try:
+        a = [command]
+        if command in ("menu", "run"):
+            a.append(str(args.get("menu") or ""))
+        if command == "run":
+            a.append(str(args.get("item") or ""))
+            if yes:
+                a.append("--yes")
+        main(a)
+        return HELD[-1] if HELD else {"error": "nothing was answered"}
+    finally:
+        HELD = None
+
+
+def item(name, label):
+    """One item of a menu ({label, command, ask}), or None: for the agent to see whether it must ask first."""
+    items = read(name) or []
+    return next((i for i in items if i["label"].lower() == str(label).strip().lower()), None)
 
 
 def name_ok(n):
@@ -79,21 +111,30 @@ def run(name, label, yes):
     if it["ask"] and not yes:
         return out({"error": f"{it['label']!r} is marked to ask first: use run-ask, which waits for the person's yes."})
     env = dict(os.environ)
-    uid = os.getuid()
-    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
-    env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
-    if "WAYLAND_DISPLAY" not in env and Path(env["XDG_RUNTIME_DIR"], "wayland-0").exists():
-        env["WAYLAND_DISPLAY"] = "wayland-0"
-    env.setdefault("DISPLAY", ":0")
+    more = {}
+    if os.name == "nt":                                       # (its own window group, so it outlives whoever asked)
+        argv = shlex.split(it["command"], posix=False)
+        more["creationflags"] = 0x00000200 | 0x00000008        # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
+    else:
+        argv = shlex.split(it["command"])
+        uid = os.getuid()
+        env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
+        env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")
+        if "WAYLAND_DISPLAY" not in env and Path(env["XDG_RUNTIME_DIR"], "wayland-0").exists():
+            env["WAYLAND_DISPLAY"] = "wayland-0"
+        env.setdefault("DISPLAY", ":0")
+        more["start_new_session"] = True
     try:
-        p = subprocess.Popen(shlex.split(it["command"]), cwd=str(Path.home()), env=env, start_new_session=True,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p = subprocess.Popen(argv, cwd=str(Path.home()), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, **more)
     except (OSError, ValueError) as e:
         return out({"error": f"{it['label']!r} did not start: {e}"})
     out({"ok": True, "started": it["label"], "pid": p.pid})
 
 
 def windows():
+    if os.name == "nt":
+        return out({"error": "The windows cannot be listed on Windows yet."})
     if not shutil.which("wmctrl"):
         return out({"error": "wmctrl is not installed, so the windows cannot be listed."})
     env = dict(os.environ); env.setdefault("DISPLAY", ":0")

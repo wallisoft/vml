@@ -37,6 +37,7 @@ DEBUG = os.environ.get("TOPCAT_DEBUG")
 FROZEN = os.environ.get("TOPCAT_FROZEN") == "1"
 EXE = os.environ.get("TOPCAT_EXE") or sys.executable
 AGENT_CALL = (EXE, "--agent") if FROZEN else (sys.executable, str(Path(__file__).resolve()))
+APPNAME = os.environ.get("TOPCAT_NAME") or "TopCat"          # (gmen runs this same agent under its own name)
 
 
 def say(*a):
@@ -124,7 +125,7 @@ def record(job, result, level):
         pass
     if level in ("do", "ask") and os.name != "nt":
         try:
-            subprocess.run(["notify-send", "-a", "TopCat", f"{line['caller'] or 'Someone'}: {line['app']} {line['command']}",
+            subprocess.run(["notify-send", "-a", APPNAME, f"{line['caller'] or 'Someone'}: {line['app']} {line['command']}",
                             line["said"]], timeout=5, check=False, capture_output=True)
         except (OSError, subprocess.TimeoutExpired):
             pass
@@ -134,7 +135,7 @@ def notify(title, text):
     if os.name == "nt":
         return
     try:
-        subprocess.run(["notify-send", "-a", "TopCat", title, text], timeout=5, check=False, capture_output=True)
+        subprocess.run(["notify-send", "-a", APPNAME, title, text], timeout=5, check=False, capture_output=True)
     except (OSError, subprocess.TimeoutExpired):
         pass
 
@@ -225,8 +226,154 @@ def shell(c, job, args):
             **({"cut": f"showing the last 6000 of {len(out)} characters"} if len(out) > 6000 else {})}
 
 
+# ---- gmen's own agent ("only": "gmen" in the settings): the same agent, held to one thing. It answers for the menu
+# the person wrote for an assistant and nothing else: no shell, no other app, whatever the caller's key or level. An
+# item marked to ask first waits for a yes on this computer's own screen; a caller's word that "they said yes" is
+# not taken. What it does is printed a line at a time, for gmen's window to show as it happens.
+GMEN_ABOUT = [{"app": "gmen", "name": "gmen", "about": "Start the items on a menu this computer's owner wrote for an assistant",
+               "commands": [
+                   {"command": "menus", "level": "look", "about": "The menus written for assistants here, and how many items each has",
+                    "background": False, "params": []},
+                   {"command": "menu", "level": "look", "about": "What is on one menu: each item's label, and whether it waits for the person's yes",
+                    "background": False, "params": [{"name": "menu", "type": "text", "about": "The menu's name", "optional": False}]},
+                   {"command": "run", "level": "do", "about": "Start one item from a menu. One marked to ask first puts a yes/no on the "
+                    "person's own screen and waits up to a minute for it",
+                    "background": False, "params": [{"name": "menu", "type": "text", "about": "The menu's name", "optional": False},
+                                                    {"name": "item", "type": "text", "about": "The item's label, as the menu shows it", "optional": False}]}]}]
+_GMEN = None
+
+
+def gmen_worker():
+    """gmen's own worker (tools/gmen/gmen_api.py), loaded from beside us: a compiled gmen has no Python to run it with."""
+    global _GMEN
+    if _GMEN is None:
+        import importlib.util
+        path = os.environ.get("GMEN_API") or str(REPO / "tools" / "gmen" / "gmen_api.py")
+        spec = importlib.util.spec_from_file_location("gmen_api", path)
+        _GMEN = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_GMEN)
+    return _GMEN
+
+
+def tell(text):
+    """A line for gmen's window (it shows what we print, as it comes)."""
+    try:
+        print(time.strftime("%H:%M  ") + str(text), flush=True)
+    except (OSError, ValueError):
+        pass
+
+
+def ask_person(text):
+    """A yes/no on this computer's own screen (GMEN_ASK: how to show one). Yes only if they press it, within a minute."""
+    try:
+        call = json.loads(os.environ.get("GMEN_ASK") or "[]")
+    except ValueError:
+        call = []
+    if not call:
+        return False
+    try:
+        return subprocess.run(call + [text], timeout=80, stdin=subprocess.DEVNULL).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def with_parent():
+    """gmen's agent lives only as long as the gmen that started it: if that goes (Exit, a crash, signing out), so do we,
+    within a few seconds, whatever we were waiting for."""
+    import threading
+    parent = os.getppid()
+
+    def alive():
+        if os.name != "nt":
+            return os.getppid() == parent
+        import ctypes
+        k = ctypes.windll.kernel32
+        h = k.OpenProcess(0x00100000, False, parent)          # SYNCHRONIZE
+        if not h:
+            return False
+        try:
+            return k.WaitForSingleObject(h, 0) == 0x102       # WAIT_TIMEOUT: still running
+        finally:
+            k.CloseHandle(h)
+
+    def watch():
+        while alive():
+            time.sleep(3)
+        os._exit(0)
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def answer_gmen(c, job):
+    app, command, args = job.get("app", ""), job.get("command", ""), job.get("args") or {}
+    nothing_else = "this computer answers for its gmen menu only: it has no shell and no other app to ask"
+    try:
+        if app == "topcat":
+            if command == "hello":
+                return {"machine": c["machine"], "only": "gmen", "apps": ["gmen"], "shell": False,
+                        "os": "windows" if os.name == "nt" else sys.platform}
+            if command == "apps":
+                return GMEN_ABOUT
+            return {"error": nothing_else}
+        if app != "gmen" or command not in ("menus", "menu", "run", "run-ask"):
+            return {"error": nothing_else}
+        g, yes = gmen_worker(), False
+        if command in ("run", "run-ask"):
+            command = "run"
+            it = g.item(str(args.get("menu") or ""), str(args.get("item") or ""))
+            if it and it["ask"]:
+                tell(f"asked to start \"{it['label']}\": waiting for your yes")
+                yes = ask_person(f"An assistant is asking to start:\n\n    {it['label']}\n    ({it['command']})\n\n"
+                                 "It is on the menu you wrote for it, marked to ask first. Start it?")
+                if not yes:
+                    return {"error": f"{it['label']!r} waits for the person's yes at the computer, and it was not given."}
+        return g.handle(command, args, yes=yes)
+    except Exception as e:                                    # (never let one bad request stop the agent)
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
+def told(job, result):
+    """What was asked and what came of it, in a line a person can read."""
+    command, args = job.get("command", ""), job.get("args") or {}
+    refused = isinstance(result, dict) and result.get("error")
+    if job.get("app") == "gmen" and command in ("run", "run-ask"):
+        return (f"refused \"{args.get('item', '')}\": {str(refused)[:90]}" if refused else f"started \"{result.get('started', args.get('item', ''))}\"")
+    if job.get("app") == "gmen" and command in ("menus", "menu"):
+        return "could not read the menu: " + str(refused)[:90] if refused else "read the menu"
+    if job.get("app") == "topcat" and command in ("hello", "apps"):
+        return "asked what it may do here"
+    return f"refused {job.get('app', '')} {command}: not on offer here"
+
+
+def retire(c):
+    """Throw this computer's key away at the hub (it stops working at once, for everyone who has it)."""
+    if c.get("token"):
+        try:
+            post(c, "retire", {}, timeout=20)
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
+
+
+def mint(c, fresh=False):
+    """A key of this computer's own, asked of the hub: no account needed. fresh: retire the one it has first."""
+    if c.get("token") and not fresh:
+        return c["token"]
+    if fresh:
+        retire(c)
+    req = urllib.request.Request(f"{c['hub']}?a=mint", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json", "User-Agent": APPNAME + " agent"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        got = json.loads(r.read().decode("utf-8") or "{}")
+    if not got.get("key"):
+        raise OSError(got.get("error") or "the service gave no key")
+    c["token"] = got["key"]
+    save_conf(c)
+    return c["token"]
+
+
 def answer(c, job):
     """One request, answered by this machine's apps."""
+    if c.get("only") == "gmen":
+        return answer_gmen(c, job)
     app, command, args = job.get("app", ""), job.get("command", ""), job.get("args") or {}
     caller = str(job.get("caller") or "")
     if caller.startswith("agent:") and app != "gmen":         # an assistant's own key: only the menu written for it
@@ -254,19 +401,41 @@ def answer(c, job):
 
 def run():
     c = conf()
-    apps = [{"app": a["app"], "commands": [x["command"] for x in a["commands"]]} for a in appapi.describe()]
+    only = c.get("only") == "gmen"
+    about = GMEN_ABOUT if only else appapi.describe()
+    apps = [{"app": a["app"], "commands": [x["command"] for x in a["commands"]]} for a in about]
     say(f"{c['machine']} -> {c['hub']} ({len(apps)} apps, level {c['level']})")
-    first, wait = True, 2
+    first, wait, up = True, 2, None
+    if only:
+        with_parent()
+    if only and not c.get("token"):
+        try:
+            mint(c)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            tell(f"could not get a key from the service ({e}): switch off and on to try again")
+            return
+    if only:                                                  # (a quick word first: the wait for work below is a long one)
+        try:
+            post(c, "machines", {}, timeout=15)
+            tell("connected: an assistant with your link can now use the menu you wrote for it")
+            up = True
+        except (urllib.error.URLError, OSError, ValueError):
+            pass
     while True:
         try:
             job = post(c, "next", {"machine": c["machine"], "uuid": c.get("uuid"), **({"apps": apps} if first else {})})
             first, wait = False, 2
             state(c, True)
+            if only and up is not True:
+                tell("connected: an assistant with your link can now use the menu you wrote for it")
+                up = True
             if job.get("id"):
                 say("asked:", job.get("app"), job.get("command"), json.dumps(job.get("args"))[:120])
                 result = answer(c, job)
                 post(c, "answer", {"id": job["id"], "machine": c["machine"], "result": result})
-                record(job, result, level_of(job))
+                if only:
+                    tell(told(job, result))
+                record(job, result, "do" if only and job.get("command") in ("run", "run-ask") else "look" if only else level_of(job))
                 if isinstance(result, dict) and result.get("job"):
                     watch(job, result["job"])
                 say("answered", job["id"])
@@ -284,6 +453,9 @@ def run():
         except (urllib.error.URLError, OSError, ValueError) as e:
             say("no hub:", e)                                 # (asleep, no Wi-Fi, hub restarting: try again soon)
             state(c, False, "can't reach the hub")
+            if only and up is not False:
+                tell("can't reach the service just now: trying again")
+                up = False
             time.sleep(wait)
             wait = min(wait * 2, 120)
 
@@ -462,6 +634,21 @@ if __name__ == "__main__":
         except OSError:
             pass
         print(json.dumps({"removed": ids}))
+        sys.exit(0)
+    if "--link" in sys.argv or "--newlink" in sys.argv:        # gmen's window: the link an assistant is given
+        c = conf()
+        try:
+            key = mint(c, fresh="--newlink" in sys.argv)
+            print(c["hub"].rsplit("/", 1)[0] + "/topcat-mcp.php?k=" + key)
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print("ERROR " + str(e))
+        sys.exit(0)
+    if "--retire" in sys.argv:
+        c = conf()
+        retire(c)
+        c.pop("token", None)
+        save_conf(c)
+        print("retired")
         sys.exit(0)
     for w in ("on", "off", "restart"):
         if f"--{w}" in sys.argv:

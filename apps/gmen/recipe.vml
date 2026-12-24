@@ -10,6 +10,9 @@ Company=Wallisoft
 Package=gmen
 Description=A menu of your own in the tray: your programs and commands, one click away
 Installer=../../packaging/gmen/gmen.iss
+Launcher=launch.py
+# the part that answers an assistant travels inside (TopCat's agent, and gmen's own worker): one exe is all of it
+Nuitka=--include-data-file=tools/topcat/agent.py=gmen/agent.py --include-data-file=tools/gmen/gmen_api.py=gmen/gmen_api.py
 
 @Build Linux
 Machine=here
