@@ -4301,8 +4301,9 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
     def cmd_LanDiscover(self, handler="", tag=""):
         """What on this network says what it is, when asked the way home devices agree on (televisions, speakers,
         routers, printers; small plugs and bulbs mostly don't answer): the handler gets tag, JSON [{"host":
-        "192.168.1.60", "name": "Living Room TV", "maker": "Panasonic", "model": "VIERA", "server": "..."}, ...] in
-        the device's own words (empty where it gives none) and, if it couldn't, why not. It takes about four seconds.
+        "192.168.1.60", "name": "Living Room TV", "maker": "Panasonic", "model": "VIERA", "number": "TX-49EX580B",
+        "serial": "...", "server": "..."}, ...] in the device's own words (number: its model number, as on the label
+        on its back; each empty where it gives none) and, if it couldn't, why not. It takes about four seconds.
         With LanScan, which finds what has a port open, it tells an app what each thing is."""
         from . import lan
         return self._lan_later(lambda: (str(tag), *lan.discover()), handler)

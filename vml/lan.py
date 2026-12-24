@@ -125,7 +125,7 @@ def _named(page, tag):
 def discover(wait=3.0, own=None):
     """What on the local network says what it is, when asked the way home devices agree on (SSDP, as UPnP uses):
     televisions, speakers, routers, printers, media boxes. JSON [{"host": "192.168.1.60", "name": "Living Room TV",
-    "maker": "Panasonic", "model": "VIERA", "server": "..."}, ...]: name, maker and model are the device's own
+    "maker": "Panasonic", "model": "VIERA", "number": "TX-49EX580B", "serial": "...", "server": "..."}, ...]: these are the device's own
     words (from the description it points to), and empty where it gives none. Small plugs and bulbs mostly don't answer."""
     import time
     ask = (b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n')
@@ -164,12 +164,13 @@ def discover(wait=3.0, own=None):
 
     def describe(item):
         host, (where, server) = item
-        one = {"host": host, "name": "", "maker": "", "model": "", "server": server[:80]}
+        one = {"host": host, "name": "", "maker": "", "model": "", "number": "", "serial": "", "server": server[:80]}
         if where.startswith("http://") and local(urllib.parse.urlsplit(where).hostname or ""):
             try:
                 with urllib.request.urlopen(urllib.request.Request(where, headers={"User-Agent": "Visualised"}), timeout=3) as r:
                     page = r.read(200000).decode("utf-8", "replace")
-                one.update(name=_named(page, "friendlyName"), maker=_named(page, "manufacturer"), model=_named(page, "modelName"))
+                one.update(name=_named(page, "friendlyName"), maker=_named(page, "manufacturer"), model=_named(page, "modelName"),
+                           number=_named(page, "modelNumber"), serial=_named(page, "serialNumber"))
             except Exception:
                 pass
         return one

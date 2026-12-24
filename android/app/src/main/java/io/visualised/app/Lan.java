@@ -322,7 +322,7 @@ final class Lan {
         ExecutorService pool = Executors.newFixedThreadPool(12);
         for (final Map.Entry<String, String[]> one : heard.entrySet()) {
             pool.execute(() -> {
-                String name = "", maker = "", model = "";
+                String name = "", maker = "", model = "", number = "", serial = "";
                 String where = one.getValue()[0];
                 if (where.startsWith("http://")) {
                     String[] got = request("GET", where, "", "");      // (it asks home addresses only)
@@ -332,13 +332,15 @@ final class Lan {
                             name = named(page, "friendlyName");
                             maker = named(page, "manufacturer");
                             model = named(page, "modelName");
+                            number = named(page, "modelNumber");
+                            serial = named(page, "serialNumber");
                         } catch (Exception ignored) {
                         }
                     }
                 }
                 String server = one.getValue()[1];
                 found.add("{\"host\":" + quoted(one.getKey()) + ",\"name\":" + quoted(name) + ",\"maker\":" + quoted(maker)
-                        + ",\"model\":" + quoted(model) + ",\"server\":" + quoted(server.length() > 80 ? server.substring(0, 80) : server) + "}");
+                        + ",\"model\":" + quoted(model) + ",\"number\":" + quoted(number) + ",\"serial\":" + quoted(serial) + ",\"server\":" + quoted(server.length() > 80 ? server.substring(0, 80) : server) + "}");
             });
         }
         pool.shutdown();
