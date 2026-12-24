@@ -1908,6 +1908,14 @@ const commands = {
     else if (handler) setTimeout(() => run(handler, [String(tag), "", "Looking over the network needs the phone app."]), 0);
     return "";
   },
+  // LanDiscover(handler, tag): what on this network says what it is, asked the way home devices agree on (TVs,
+  // speakers, routers, printers): the handler gets tag, JSON [{"host", "name", "maker", "model", "server"}, ...] in the
+  // device's own words and, if it couldn't, why not. About four seconds.
+  LanDiscover(handler = "", tag = "") {
+    if (DEV && DEV.lanDiscover) { const id = String(++asked); if (handler) lanWaiting[id] = [handler, String(tag)]; DEV.lanDiscover(id); }
+    else if (handler) setTimeout(() => run(handler, [String(tag), "", "Asking devices what they are needs a newer phone app."]), 0);
+    return "";
+  },
   // Crypt(what, a, b, c): the arithmetic a device's protocol asks for, hex in and hex out, at once; "" if it can't
   // be done. "sha1" / "sha256" / "md5" (data); "hmac-sha256" (key, data); "aes-cbc-encrypt" / "aes-cbc-decrypt"
   // (key, iv, data: padded as PKCS7); "random" (how many bytes).

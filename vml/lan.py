@@ -10,6 +10,7 @@ import os
 import socket
 import ssl
 import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 LIMIT = 2 * 1024 * 1024
@@ -98,6 +99,83 @@ def scan(ports, bases=None):
 
     with ThreadPoolExecutor(96) as pool:
         found = [f for f in pool.map(look, [(base + str(i), p) for base in bases for i in range(1, 255) for p in wanted]) if f]
+    return json.dumps(found), ""
+
+
+def _own_addresses():
+    """This machine's own address on each local network it is on."""
+    found = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("192.0.2.1", 9))
+        found.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    return found
+
+
+def _named(page, tag):
+    import html
+    import re
+    m = re.search(r"<%s>\s*([^<]{1,120})" % tag, page, re.I)
+    return html.unescape(m.group(1)).strip() if m else ""
+
+
+def discover(wait=3.0, own=None):
+    """What on the local network says what it is, when asked the way home devices agree on (SSDP, as UPnP uses):
+    televisions, speakers, routers, printers, media boxes. JSON [{"host": "192.168.1.60", "name": "Living Room TV",
+    "maker": "Panasonic", "model": "VIERA", "server": "..."}, ...]: name, maker and model are the device's own
+    words (from the description it points to), and empty where it gives none. Small plugs and bulbs mostly don't answer."""
+    import time
+    ask = (b'M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: "ssdp:discover"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n')
+    own = _own_addresses() if own is None else own
+    if not own:
+        return "", "This machine isn't on a network."
+    heard = {}                                            # host -> [where its description is, what serves it]
+    socks = []
+    for mine in own:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.bind((mine, 0))                             # (asked from this network's own address, so it goes out there)
+            s.settimeout(0.4)
+            s.sendto(ask, ("239.255.255.250", 1900))
+            s.sendto(ask, ("239.255.255.250", 1900))      # (twice: it is a broadcast, and one can be lost)
+            socks.append(s)
+        except OSError:
+            pass
+    until = time.time() + max(1.0, min(float(wait), 8.0))
+    while socks and time.time() < until:
+        for s in socks:
+            try:
+                data, (host, _) = s.recvfrom(4096)
+            except OSError:
+                continue
+            lines = {}
+            for line in data.decode("utf-8", "replace").splitlines()[1:]:
+                k, _, v = line.partition(":")
+                lines[k.strip().lower()] = v.strip()
+            had = heard.setdefault(host, ["", ""])
+            if lines.get("location") and (not had[0] or "rootdevice" in lines.get("st", "")):
+                had[0] = lines["location"]
+            had[1] = had[1] or lines.get("server", "")
+    for s in socks:
+        s.close()
+
+    def describe(item):
+        host, (where, server) = item
+        one = {"host": host, "name": "", "maker": "", "model": "", "server": server[:80]}
+        if where.startswith("http://") and local(urllib.parse.urlsplit(where).hostname or ""):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(where, headers={"User-Agent": "Visualised"}), timeout=3) as r:
+                    page = r.read(200000).decode("utf-8", "replace")
+                one.update(name=_named(page, "friendlyName"), maker=_named(page, "manufacturer"), model=_named(page, "modelName"))
+            except Exception:
+                pass
+        return one
+
+    with ThreadPoolExecutor(16) as pool:
+        found = list(pool.map(describe, sorted(heard.items())))
     return json.dumps(found), ""
 
 

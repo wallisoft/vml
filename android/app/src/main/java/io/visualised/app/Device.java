@@ -287,6 +287,20 @@ final class Device {
         }).start();
     }
 
+    /** What on this network says what it is (see Lan.discover): vmlFromPhone("scan:" + id, JSON, problem). */
+    @JavascriptInterface
+    public void lanDiscover(final String id) {
+        new Thread(() -> {
+            String answer = "", problem = "";
+            try {
+                answer = Lan.discover(Telly.networks());
+            } catch (Exception e) {
+                problem = e.getMessage() == null || e.getMessage().isEmpty() ? "The network couldn't be asked." : e.getMessage();
+            }
+            activity.tell("scan:" + id, answer, problem);
+        }).start();
+    }
+
     private bsh.Interpreter beanshell;
 
     /**

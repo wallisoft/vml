@@ -215,6 +215,146 @@ final class Lan {
         return out.append("]").toString();
     }
 
+    private static String quoted(String text) {
+        StringBuilder out = new StringBuilder("\"");
+        for (char ch : text.toCharArray()) {
+            if (ch == '"' || ch == '\\') {
+                out.append('\\').append(ch);
+            } else if (ch < 0x20) {
+                out.append(' ');
+            } else {
+                out.append(ch);
+            }
+        }
+        return out.append('"').toString();
+    }
+
+    private static String named(String page, String tag) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("<" + tag + ">\\s*([^<]{1,120})",
+                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(page);
+        return m.find() ? m.group(1).replace("&amp;", "&").replace("&apos;", "'").replace("&quot;", "\"")
+                .replace("&lt;", "<").replace("&gt;", ">").trim() : "";
+    }
+
+    /**
+     * What on these networks says what it is, when asked the way home devices agree on (SSDP, as UPnP uses): TVs,
+     * speakers, routers, printers. JSON [{"host", "name", "maker", "model", "server"}, ...] in each device's own words.
+     * Asked from this phone's own address on each network, so that it goes out on the Wi-Fi and not the mobile network.
+     */
+    static String discover(List<String> bases) throws IOException {
+        byte[] ask = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n")
+                .getBytes("UTF-8");
+        List<java.net.DatagramSocket> socks = new ArrayList<>();
+        try {
+            for (java.util.Enumeration<java.net.NetworkInterface> en = java.net.NetworkInterface.getNetworkInterfaces();
+                 en != null && en.hasMoreElements();) {
+                for (java.util.Enumeration<InetAddress> ad = en.nextElement().getInetAddresses(); ad.hasMoreElements();) {
+                    InetAddress mine = ad.nextElement();
+                    String text = mine.getHostAddress();
+                    boolean ours = false;
+                    for (String base : bases) {
+                        ours = ours || (text != null && text.startsWith(base));
+                    }
+                    if (!ours) {
+                        continue;
+                    }
+                    try {
+                        java.net.DatagramSocket s = new java.net.DatagramSocket(new InetSocketAddress(mine, 0));
+                        s.setSoTimeout(400);
+                        java.net.DatagramPacket p = new java.net.DatagramPacket(ask, ask.length,
+                                InetAddress.getByName("239.255.255.250"), 1900);
+                        s.send(p);
+                        s.send(p);
+                        socks.add(s);
+                    } catch (IOException ignored) {
+                    }
+                }
+            }
+        } catch (java.net.SocketException ignored) {
+        }
+        if (socks.isEmpty()) {
+            throw new IOException("This phone isn't on a Wi-Fi network.");
+        }
+        final Map<String, String[]> heard = new java.util.TreeMap<>();   // host -> [where its description is, what serves it]
+        long until = System.currentTimeMillis() + 3000;
+        byte[] room = new byte[4096];
+        while (System.currentTimeMillis() < until) {
+            for (java.net.DatagramSocket s : socks) {
+                java.net.DatagramPacket got = new java.net.DatagramPacket(room, room.length);
+                try {
+                    s.receive(got);
+                } catch (IOException e) {
+                    continue;
+                }
+                String host = got.getAddress().getHostAddress();
+                String[] had = heard.get(host);
+                if (had == null) {
+                    had = new String[]{"", ""};
+                    heard.put(host, had);
+                }
+                String where = "", server = "", st = "";
+                for (String line : new String(got.getData(), 0, got.getLength(), "UTF-8").split("\r?\n")) {
+                    int at = line.indexOf(':');
+                    if (at < 1) {
+                        continue;
+                    }
+                    String key = line.substring(0, at).trim().toLowerCase(), value = line.substring(at + 1).trim();
+                    if (key.equals("location")) {
+                        where = value;
+                    } else if (key.equals("server")) {
+                        server = value;
+                    } else if (key.equals("st")) {
+                        st = value;
+                    }
+                }
+                if (!where.isEmpty() && (had[0].isEmpty() || st.contains("rootdevice"))) {
+                    had[0] = where;
+                }
+                if (had[1].isEmpty()) {
+                    had[1] = server;
+                }
+            }
+        }
+        for (java.net.DatagramSocket s : socks) {
+            s.close();
+        }
+        final List<String> found = Collections.synchronizedList(new ArrayList<String>());
+        ExecutorService pool = Executors.newFixedThreadPool(12);
+        for (final Map.Entry<String, String[]> one : heard.entrySet()) {
+            pool.execute(() -> {
+                String name = "", maker = "", model = "";
+                String where = one.getValue()[0];
+                if (where.startsWith("http://")) {
+                    String[] got = request("GET", where, "", "");      // (it asks home addresses only)
+                    if (got[3].isEmpty() && !got[1].isEmpty()) {
+                        try {
+                            String page = new String(unhex(got[1]), "UTF-8");
+                            name = named(page, "friendlyName");
+                            maker = named(page, "manufacturer");
+                            model = named(page, "modelName");
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                String server = one.getValue()[1];
+                found.add("{\"host\":" + quoted(one.getKey()) + ",\"name\":" + quoted(name) + ",\"maker\":" + quoted(maker)
+                        + ",\"model\":" + quoted(model) + ",\"server\":" + quoted(server.length() > 80 ? server.substring(0, 80) : server) + "}");
+            });
+        }
+        pool.shutdown();
+        try {
+            pool.awaitTermination(12, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        StringBuilder out = new StringBuilder("[");
+        synchronized (found) {
+            for (String one : found) {
+                out.append(out.length() > 1 ? "," : "").append(one);
+            }
+        }
+        return out.append("]").toString();
+    }
+
     /**
      * The arithmetic a device's protocol asks for, hex in and hex out; "" if it can't be done. sha1 / sha256 / md5
      * (data); hmac-sha256 (key, data); aes-cbc-encrypt / aes-cbc-decrypt (key, iv, data: padded as PKCS7); random

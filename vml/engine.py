@@ -4298,6 +4298,15 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         from . import lan
         return self._lan_later(lambda: (str(tag), *lan.scan(str(ports))), handler)
 
+    def cmd_LanDiscover(self, handler="", tag=""):
+        """What on this network says what it is, when asked the way home devices agree on (televisions, speakers,
+        routers, printers; small plugs and bulbs mostly don't answer): the handler gets tag, JSON [{"host":
+        "192.168.1.60", "name": "Living Room TV", "maker": "Panasonic", "model": "VIERA", "server": "..."}, ...] in
+        the device's own words (empty where it gives none) and, if it couldn't, why not. It takes about four seconds.
+        With LanScan, which finds what has a port open, it tells an app what each thing is."""
+        from . import lan
+        return self._lan_later(lambda: (str(tag), *lan.discover()), handler)
+
     def cmd_Crypt(self, what="", a="", b="", c=""):
         """The arithmetic a device's protocol asks for, hex in and hex out, at once; "" if it can't be done. what:
         "sha1", "sha256", "md5" (a: the data); "hmac-sha256" (a: the key, b: the data); "aes-cbc-encrypt",
