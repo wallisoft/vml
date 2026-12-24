@@ -11,8 +11,12 @@ local function get(n, p) return Vml("GetProperty", n, p) or "" end
 local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 local function cell(s) return (tostring(s or ""):gsub("[|;\n]", " ")) end
 local HOME = os.getenv("HOME") or os.getenv("USERPROFILE") or "."
-local CONF = HOME .. "/.config/topcat/agent.json"
-local CACHE = HOME .. "/.cache/topcat"
+-- The same window serves as gmen's console (gmen --console: TOPCAT_VIEW=gmen): it looks at gmen's own agent, and the
+-- switches that are TopCat's alone (letting it in, starting with the computer, the level, the shell) are gmen's to
+-- keep in its own window, so they are put away here. One codebase, two hats.
+local VIEW = os.getenv("TOPCAT_VIEW") or ""
+local CONF = (VIEW ~= "" and os.getenv("TOPCAT_CONF")) or (HOME .. "/.config/topcat/agent.json")
+local CACHE = (VIEW ~= "" and os.getenv("TOPCAT_CACHE")) or (HOME .. "/.cache/topcat")
 local JOBS = HOME .. "/.cache/vml/jobs"
 
 local HUB_DEFAULT = "https://api.tiny-web.uk/topcat.php"
@@ -59,7 +63,14 @@ function TopCat.Opened()
   TopCat.conf = conf
   TopCat.level = (conf.level == "look" or conf.level == "do" or conf.level == "ask") and conf.level or "ask"
   TopCat.ShowLevel()
-  if not conf.token then
+  if VIEW ~= "" then
+    for _, n in ipairs({ "chkOn", "chkBoot", "chkOnBtn", "lblOn", "chkBootBtn", "lblBoot", "btnLevel", "btnShell" }) do
+      Vml("SetControlVisible", n, "false")
+    end
+    set("lblName", "Text", VIEW .. ": console")
+    set("lblWhat", "Text", "Everything an assistant has asked of this computer, and what came of it. Pick a row to see its output.")
+    set("TopCat", "Title", VIEW .. ": console")
+  elseif not conf.token then
     set("lblState", "Text", "This machine isn't set up yet — tick \"Let TopCat in\" to begin.")
   end
   set("chkBoot", "IsChecked", Vml("GetSetting", "at_boot") == "on" and "true" or "false")
@@ -76,6 +87,7 @@ end
 -- the tray: the hat, with the switch and the level on its menu
 local LEVELS = { { "look", "look" }, { "do", "look and do" }, { "ask", "do and ask" } }
 function TopCat.TrayUpdate()
+  if VIEW ~= "" then TopCat.inTray = false return end          -- (a console is a window: closing it closes it)
   local levels = {}
   for _, l in ipairs(LEVELS) do levels[#levels + 1] = (TopCat.level == l[1] and "✓ " or "    ") .. l[2] end
   local menu = { "Open TopCat", "-", (TopCat.on and "✓ " or "    ") .. "Let TopCat in",

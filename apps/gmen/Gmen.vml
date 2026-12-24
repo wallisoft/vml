@@ -9,7 +9,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.8
+Version=0.9
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -355,7 +355,7 @@ OnClick=AsstShow
 Parent=c
 Canvas.Left=20
 Canvas.Top=416
-Width=210
+Width=138
 Height=32
 IsVisible=false
 Content=Copy its link
@@ -363,13 +363,23 @@ OnClick=AsstCopy
 
 @Button btnAsstNew
 Parent=c
-Canvas.Left=240
+Canvas.Left=166
 Canvas.Top=416
-Width=210
+Width=138
 Height=32
 IsVisible=false
 Content=New link…
 OnClick=AsstNew
+
+@Button btnAsstConsole
+Parent=c
+Canvas.Left=312
+Canvas.Top=416
+Width=138
+Height=32
+IsVisible=false
+Content=Console…
+OnClick=AsstConsole
 
 @TextBlock lblA4
 Parent=c
@@ -576,7 +586,7 @@ Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
 Gmen.MINE = { "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
-Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew",
+Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
                 "lblA4", "lstAct", "btnAsstBack", "btnAsstStop" }
 Gmen.Hint, Gmen.Trim, Gmen.Clean = hint, trim, clean
 function Gmen.Page(which)                                    -- nil or false: the menu; "text"; anything else: the assistant's
@@ -715,10 +725,11 @@ if trim(text) == "" then
   Vml("FileWrite", Gmen.FILE, text)
 end
 Vml("SetProperty", "txtItems", "Text", text)
-Gmen.Text = text
+Gmen.Render(text)                                            -- (a second gmen goes no further than this: see Tray)
 Gmen.AsstWrite()
-if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" then Gmen.AsstStart() end   -- (as it was left)
-Gmen.Render(text)
+if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" and Gmen.AsstStart() then   -- (as it was left)
+  Gmen.Render(text)                                          -- (the tray says that it is on)
+end
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
 Vml("RunScript", "DockAsk")
@@ -1090,4 +1101,13 @@ LUA
 Interpreter=lua
 <<LUA
 Gmen.Move(1)
+LUA
+
+@Script AsstConsole
+Interpreter=lua
+<<LUA
+-- the full console: every request as a row, a command's output, and pause, kill and delete for what is running
+if Gmen.SELF == "" then return Gmen.Hint("The console needs gmen as installed.") end
+if (Vml("RunProcess", Gmen.SELF .. " --console", "", "", "none") or "") == "" then return Gmen.Hint("gmen could not open its console.") end
+Gmen.Hint("The console is opening in a window of its own.")
 LUA

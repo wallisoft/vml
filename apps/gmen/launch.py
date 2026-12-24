@@ -2,6 +2,8 @@
     gmen                  the tray menu and its window (the Visualised runtime, running Gmen.vml beside it)
     gmen --agent [args]   the part that answers an assistant. It runs only while the person has switched that on in
                           gmen's window, which starts it and stops it; nothing is installed to run by itself
+    gmen --console        the full console (TopCat's window, looking at gmen's own agent): every request as a row,
+                          a command's output, and pause, kill and delete for what is still running
     gmen --ask TEXT       one yes/no question on this screen (exit 0: yes; 1: no, closed, or a minute went by): how
                           an item marked to ask first gets the person's own yes
 
@@ -105,8 +107,17 @@ if __name__ == "__main__":
         sys.exit(0)
     if sys.argv[1:2] == ["--ask"]:
         sys.exit(ask(" ".join(sys.argv[2:])))
+    console = sys.argv[1:2] == ["--console"]
+    if console:                                              # TopCat's own window, looking at gmen's agent (one codebase)
+        seed()
+        proj = find("gmen/topcat/TopCat.vmlproj", "../topcat/TopCat.vmlproj")
+        if not proj:
+            raise SystemExit("gmen: the console's files are missing. Reinstall gmen.")
+        os.environ.update({"TOPCAT_VIEW": "gmen", "TOPCAT_CONF": str(CONF), "TOPCAT_CACHE": str(CACHE)})
+        sys.argv[1:2] = [str(proj)]
     if not COMPILED:
         sys.path.insert(0, str(HERE.parents[1]))             # the repo, when run from the source
+    os.environ["GMEN_PARENT"] = str(os.getpid())             # (the agent lives only as long as this gmen does)
     os.environ["GMEN_SELF_CMD"] = " ".join('"' + a + '"' for a in myself())   # (the window starts the agent by calling us again)
     if not any(a.lower().endswith((".vmlproj", ".vml")) for a in sys.argv[1:]):
         sys.argv[1:1] = [project()]

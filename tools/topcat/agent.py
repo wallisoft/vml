@@ -282,10 +282,21 @@ def with_parent():
     """gmen's agent lives only as long as the gmen that started it: if that goes (Exit, a crash, signing out), so do we,
     within a few seconds, whatever we were waiting for."""
     import threading
-    parent = os.getppid()
+    # Which gmen: it says so itself (GMEN_PARENT), because asking who started us can come too late: a gmen that goes
+    # at once leaves us adopted by the system before we have looked, and that parent never goes.
+    told = os.environ.get("GMEN_PARENT", "")
+    parent = int(told) if told.isdigit() else os.getppid()
 
     def alive():
         if os.name != "nt":
+            if told.isdigit():
+                try:
+                    os.kill(parent, 0)
+                    return True
+                except ProcessLookupError:
+                    return False
+                except PermissionError:
+                    return True
             return os.getppid() == parent
         import ctypes
         k = ctypes.windll.kernel32
@@ -317,8 +328,10 @@ def wake(live):
     try:
         call = json.loads(os.environ.get("GMEN_SHOW") or "[]")
         if call:
-            subprocess.Popen(call, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             **({} if os.name == "nt" else {"start_new_session": True}))
+            import threading
+            p = subprocess.Popen(call, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 **({} if os.name == "nt" else {"start_new_session": True}))
+            threading.Thread(target=p.wait, daemon=True).start()   # (it goes at once, having woken gmen: see it off)
     except (OSError, ValueError):
         pass
 

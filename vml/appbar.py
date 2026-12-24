@@ -96,31 +96,50 @@ class _Stay(urllib.request.HTTPRedirectHandler):
         return None                                      # (the redirect itself is the answer: it names the tag)
 
 
-def github_newest(repo, asset):
-    """The newest release that has this computer's installer, pre-releases too (Bob's fix releases are pre-releases,
-    made from local builds, with no clean build on GitHub): (version, tag), or ("", "") if GitHub can't be asked."""
+def own_version(tag, name, mine):
+    """A release tag's version, if the release is this app's. One repo can hold several apps' releases, each tagged
+    with its name (topcat-v0.4, gmen-v0.8) beside the repo's own (v1.18.1): an app that has releases under its name
+    (mine) takes those and no others; one that has none takes the plain ones. "" for anyone else's."""
+    m = re.fullmatch(r"(?:([A-Za-z0-9][A-Za-z0-9_.]*)-)?[vV]?(\d[\w.+-]*)", str(tag or ""))
+    if not m:
+        return ""
+    whose = (m.group(1) or "").lower()
+    if whose:
+        return m.group(2) if whose == str(name or "").lower() else ""
+    return "" if mine else m.group(2)
+
+
+def github_newest(repo, asset, name=""):
+    """The newest release of this app that has this computer's installer, pre-releases too (Bob's fix releases are
+    pre-releases, made from local builds, with no clean build on GitHub): (version, tag), or ("", "") if GitHub
+    can't be asked."""
     try:
-        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=20",
+        req = urllib.request.Request(f"https://api.github.com/repos/{repo}/releases?per_page=100",
                                      headers={"User-Agent": "Visualised", "Accept": "application/vnd.github+json"})
         with urllib.request.urlopen(req, timeout=10) as r:
             releases = json.load(r)
     except Exception:
         return "", ""
     best, tag = "", ""
+    mine = any(str(rel.get("tag_name", "")).lower().startswith(str(name).lower() + "-") for rel in releases) if name else False
     for rel in releases:
         if rel.get("draft"):
             continue
         if asset and not any(a.get("name") == asset for a in rel.get("assets") or []):
             continue                                     # (a release without this computer's installer: not for us)
-        v = str(rel.get("tag_name", "")).lstrip("vV")
+        v = own_version(rel.get("tag_name", ""), name, mine)
         if v and (not best or newer(v, best)):
             best, tag = v, str(rel.get("tag_name", ""))
     return best, tag
 
 
-def github_latest(repo, asset):
+def github_latest(repo, asset, name=""):
     """The newest release's tag (without a leading v), from where releases/latest/download/ASSET points; failing that,
-    GitHub's API. "" if neither says."""
+    GitHub's API. "" if neither says, or if the newest release there is another app's (a shared repo)."""
+    return own_version(_github_latest(repo, asset), name, False) if name else _github_latest(repo, asset)
+
+
+def _github_latest(repo, asset):
     import urllib.error
     if asset:
         req = urllib.request.Request(f"https://github.com/{repo}/releases/latest/download/{asset}",
@@ -260,9 +279,9 @@ class AppBar(QWidget):
                     out["newer"] = newer(out["latest"], self.version)
                 elif github_repo(url):
                     repo = github_repo(url)
-                    latest, tag = github_newest(repo, github_asset(self.node.name))
+                    latest, tag = github_newest(repo, github_asset(self.node.name), self.node.name)
                     if not latest:                       # (GitHub's API unreachable or rate-limited: the latest stable)
-                        latest, tag = github_latest(repo, github_asset(self.node.name)), ""
+                        latest, tag = github_latest(repo, github_asset(self.node.name), self.node.name), ""
                     out = {"latest": latest, "tag": tag, "repo": repo,
                            "url": f"https://github.com/{repo}/releases/tag/{tag}" if tag else f"https://github.com/{repo}/releases/latest"}
                     out["newer"] = newer(out["latest"], self.version)
