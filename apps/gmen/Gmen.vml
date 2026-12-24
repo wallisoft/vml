@@ -9,7 +9,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.7
+Version=0.8
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -59,47 +59,191 @@ Parent=c
 Canvas.Left=20
 Canvas.Top=100
 Width=430
-Height=250
+Height=256
 FontSize=14
 ItemTrigger=DoubleClick
 OnDoubleClick=RunSel
+SelectionChanged=Picked
 
 @Button btnRun
 Parent=c
 Canvas.Left=20
-Canvas.Top=358
-Width=140
-Height=32
-Content=Start it
+Canvas.Top=364
+Width=74
+Height=30
+Content=Start
 OnClick=RunSel
+
+@Button btnAdd
+Parent=c
+Canvas.Left=100
+Canvas.Top=364
+Width=74
+Height=30
+Content=⊕ Add
+OnClick=ItemAdd
+
+@Button btnSub
+Parent=c
+Canvas.Left=180
+Canvas.Top=364
+Width=100
+Height=30
+Content=⊕ Sub-menu
+OnClick=ItemSub
+
+@Button btnDel
+Parent=c
+Canvas.Left=286
+Canvas.Top=364
+Width=88
+Height=30
+Content=⊖ Remove
+OnClick=ItemDel
+
+@Button btnUp
+Parent=c
+Canvas.Left=380
+Canvas.Top=364
+Width=32
+Height=30
+Content=↑
+OnClick=ItemUp
+
+@Button btnDown
+Parent=c
+Canvas.Left=418
+Canvas.Top=364
+Width=32
+Height=30
+Content=↓
+OnClick=ItemDown
+
+@TextBlock lblT
+Parent=c
+Canvas.Left=20
+Canvas.Top=406
+Width=74
+Height=22
+FontSize=12
+Foreground=#A5B4FC
+Text=Title
+
+@TextBox txtTitle
+Parent=c
+Canvas.Left=96
+Canvas.Top=402
+Width=354
+Height=28
+FontSize=13
+Text=
+
+@TextBlock lblC
+Parent=c
+Canvas.Left=20
+Canvas.Top=438
+Width=74
+Height=22
+FontSize=12
+Foreground=#A5B4FC
+Text=Command
+
+@TextBox txtCmd
+Parent=c
+Canvas.Left=96
+Canvas.Top=434
+Width=354
+Height=28
+FontSize=13
+Text=
+
+@TextBlock lblG
+Parent=c
+Canvas.Left=20
+Canvas.Top=470
+Width=74
+Height=22
+FontSize=12
+Foreground=#A5B4FC
+Text=Sub-menu
+
+@TextBox txtGroup
+Parent=c
+Canvas.Left=96
+Canvas.Top=466
+Width=196
+Height=28
+FontSize=13
+Text=
+
+@Button btnApply
+Parent=c
+Canvas.Left=300
+Canvas.Top=466
+Width=150
+Height=28
+Content=Save item
+OnClick=ItemSave
+
+@TextBlock lblEdit
+Parent=c
+Canvas.Left=20
+Canvas.Top=500
+Width=430
+Height=30
+TextWrapping=Wrap
+FontSize=11
+Foreground=#8B8A99
+Text=Pick an item to change it, or Add a new one. Sub-menu empty: it goes on the main menu.
 
 @CheckBox chkBoot
 Parent=c
-Canvas.Left=176
-Canvas.Top=362
-Width=274
+Canvas.Left=20
+Canvas.Top=536
+Width=430
 Height=26
 Foreground=#D1D5DB
 Content=Start with the computer, in the tray
 OnClick=Boot
 
-@TextBlock lblEdit
+@Button btnText
 Parent=c
 Canvas.Left=20
-Canvas.Top=402
+Canvas.Top=578
+Width=210
+Height=36
+Content=Edit as text…
+OnClick=TextPage
+
+@Button btnAgents
+Parent=c
+Canvas.Left=240
+Canvas.Top=578
+Width=210
+Height=36
+Content=Assistants…
+OnClick=AsstPage
+
+# ---- the whole menu as text (for a line across, a note, or many changes at once)
+@TextBlock lblText
+Parent=c
+Canvas.Left=20
+Canvas.Top=100
 Width=430
 Height=34
+IsVisible=false
 TextWrapping=Wrap
 FontSize=12
 Foreground=#8B8A99
-Text=Your menu, one per line:  Label = command.  A submenu:  Group > Label = command.  A line across:  -
+Text=One per line:  Label = command.  In a sub-menu:  Group > Label = command.  A line across:  -   A note:  # anything
 
 @TextBox txtItems
 Parent=c
 Canvas.Left=20
-Canvas.Top=438
+Canvas.Top=138
 Width=430
-Height=130
+Height=430
+IsVisible=false
 FontSize=13
 AcceptsReturn=true
 TextWrapping=NoWrap
@@ -111,17 +255,19 @@ Canvas.Left=20
 Canvas.Top=578
 Width=210
 Height=36
+IsVisible=false
 Content=Save menu
 OnClick=Save
 
-@Button btnAgents
+@Button btnTextBack
 Parent=c
 Canvas.Left=240
 Canvas.Top=578
 Width=210
 Height=36
-Content=Assistants…
-OnClick=AsstPage
+IsVisible=false
+Content=‹ Back
+OnClick=AsstBack
 
 # ---- the assistant's page: the same window, shown in place of the menu (Assistants… and back)
 @TextBlock lblA1
@@ -292,17 +438,18 @@ local function hint(t) Vml("SetProperty", "lblHint", "Text", t) end
 
 -- the menu file's lines -> a list of {group?, label, cmd} and {sep=true}
 function Gmen.Parse(text)
-  local items = {}
+  local items, n = {}, 0
   for line in ((text or "") .. "\n"):gmatch("(.-)\r?\n") do
+    n = n + 1
     line = trim(line)
     if line == "-" then
-      items[#items + 1] = { sep = true }
+      items[#items + 1] = { sep = true, line = n }
     elseif line ~= "" and line:sub(1, 1) ~= "#" then
       local label, cmd = line:match("^(.-)%s*=%s*(.+)$")
       if label and trim(label) ~= "" and trim(cmd) ~= "" then
         local group, name = label:match("^(.-)%s*>%s*(.+)$")
         if group and trim(group) == "" then group = nil end
-        items[#items + 1] = { group = group and clean(group) or nil, label = clean(name or label), cmd = trim(cmd) }
+        items[#items + 1] = { group = group and clean(group) or nil, label = clean(name or label), cmd = trim(cmd), line = n }
       end
     end
   end
@@ -426,13 +573,59 @@ end
 -- started with --agent) answers for one menu, written for it, and nothing else. Its lines go straight to the list.
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
-Gmen.MINE = { "lstMenu", "btnRun", "chkBoot", "lblEdit", "txtItems", "btnSave", "btnAgents" }
+Gmen.MINE = { "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
+              "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
+Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew",
                 "lblA4", "lstAct", "btnAsstBack", "btnAsstStop" }
-Gmen.Hint, Gmen.Trim = hint, trim
-function Gmen.Page(theirs)
-  for _, n in ipairs(Gmen.MINE) do Vml("SetControlVisible", n, theirs and "false" or "true") end
-  for _, n in ipairs(Gmen.THEIRS) do Vml("SetControlVisible", n, theirs and "true" or "false") end
+Gmen.Hint, Gmen.Trim, Gmen.Clean = hint, trim, clean
+function Gmen.Page(which)                                    -- nil or false: the menu; "text"; anything else: the assistant's
+  local page = (which == "text" and "text") or (which and "theirs") or "mine"
+  for _, n in ipairs(Gmen.MINE) do Vml("SetControlVisible", n, page == "mine" and "true" or "false") end
+  for _, n in ipairs(Gmen.TEXT) do Vml("SetControlVisible", n, page == "text" and "true" or "false") end
+  for _, n in ipairs(Gmen.THEIRS) do Vml("SetControlVisible", n, page == "theirs" and "true" or "false") end
+end
+
+-- ---- the menu's editor. The menu stays one text file; each change here rewrites the line it is about and nothing
+-- else, so notes and lines across are kept. An item knows which line it came from (Gmen.Parse: it.line).
+function Gmen.Lines()
+  local t = {}
+  for line in ((Gmen.Text or "") .. "\n"):gmatch("(.-)\r?\n") do t[#t + 1] = line end
+  while #t > 0 and trim(t[#t]) == "" do t[#t] = nil end
+  return t
+end
+function Gmen.Sel()
+  local i = tonumber(Vml("GetProperty", "lstMenu", "SelectedIndex") or "-1") or -1
+  return Gmen.Rows[i + 1]
+end
+function Gmen.Fill(it)
+  Gmen.filling = true
+  Vml("SetProperty", "txtTitle", "Text", it and it.label or "")
+  Vml("SetProperty", "txtCmd", "Text", it and it.cmd or "")
+  Vml("SetProperty", "txtGroup", "Text", it and it.group or "")
+  Gmen.filling = false
+end
+-- Write the lines back, and leave the item that is now on line n picked (0: none)
+function Gmen.Put(lines, n)
+  local text = table.concat(lines, "\n")
+  Vml("SetProperty", "txtItems", "Text", text)
+  Gmen.Save(text)
+  Gmen.adding = nil
+  local row = -1
+  for r, it in ipairs(Gmen.Rows) do if it.line == n then row = r - 1 end end     -- (the last match: not its "recent" copy)
+  Vml("SetProperty", "lstMenu", "SelectedIndex", tostring(row))
+  Gmen.Fill(row >= 0 and Gmen.Rows[row + 1] or nil)
+end
+-- The line an item is on moves past its neighbour (another item or a line across; notes and gaps are stepped over)
+function Gmen.Move(by)
+  local it = Gmen.Sel()
+  if not it then return hint("Pick an item first.") end
+  local lines, to = Gmen.Lines(), it.line + by
+  while lines[to] and (trim(lines[to]) == "" or trim(lines[to]):sub(1, 1) == "#") do to = to + by end
+  if not lines[to] then return hint(by < 0 and "It is at the top already." or "It is at the bottom already.") end
+  lines[it.line], lines[to] = lines[to], lines[it.line]
+  Gmen.Put(lines, to)
+  hint("Moved: " .. it.label)
 end
 function Gmen.Note(line) Vml("AddItem", "lstAct", os.date("%H:%M  ") .. line) end
 function Gmen.AsstStart()
@@ -554,7 +747,9 @@ LUA
 Interpreter=lua
 <<LUA
 local n = Gmen.Save(Vml("GetProperty", "txtItems", "Text") or "")
-Vml("SetProperty", "lblHint", "Text", "Saved: " .. n .. " on the menu. Double-click one to start it.")
+Gmen.Fill(nil)
+Gmen.Page(false)
+Gmen.Hint("Saved: " .. n .. " on the menu.")
 LUA
 
 @Script RunSel
@@ -805,4 +1000,94 @@ local on = (Vml("GetProperty", "chkShow", "IsChecked") or "") == "true"
 Vml("SetSetting", "gmen.assistant.show", on and "on" or "off")
 if Gmen.SELF ~= "" then Vml("RunProcess", Gmen.SELF .. " --agent --set show " .. (on and "on" or "off"), "", "", "none") end
 Gmen.Hint(on and "This page will open when an assistant starts running commands." or "This page will stay closed; what it does is still listed here.")
+LUA
+
+@Script TextPage
+Interpreter=lua
+<<LUA
+Vml("SetProperty", "txtItems", "Text", Gmen.Text or "")
+Gmen.Page("text")
+Gmen.Hint("The whole menu as text. Save menu keeps it; Back leaves it as it was.")
+LUA
+
+@Script Picked
+Interpreter=lua
+<<LUA
+-- an item picked in the list: its title, command and sub-menu, to change
+local it = Gmen.Sel()
+if not it then return end
+Gmen.adding = nil
+Gmen.Fill(it)
+LUA
+
+@Script ItemAdd
+Interpreter=lua
+<<LUA
+-- a new item: after the one picked and in its sub-menu, or at the end
+local it = Gmen.Sel()
+Gmen.adding = { after = it and it.line or 0 }
+Gmen.Fill(nil)
+Vml("SetProperty", "txtGroup", "Text", it and it.group or "")
+Gmen.Hint("A new item: give it a title and a command, then Save item.")
+LUA
+
+@Script ItemSub
+Interpreter=lua
+<<LUA
+-- a new sub-menu is made by its first item
+local name = Gmen.Clean(Vml("PromptDialog", "gmen", "A name for the new sub-menu:", "", "") or "")
+if name == "" then return end
+local it = Gmen.Sel()
+Gmen.adding = { after = 0 }
+Gmen.Fill(nil)
+Vml("SetProperty", "txtGroup", "Text", name)
+Gmen.Hint("Sub-menu \"" .. name .. "\": give its first item a title and a command, then Save item.")
+LUA
+
+@Script ItemSave
+Interpreter=lua
+<<LUA
+local title = Gmen.Clean(Vml("GetProperty", "txtTitle", "Text") or "")
+local cmd = Gmen.Trim(Vml("GetProperty", "txtCmd", "Text") or "")
+local group = Gmen.Clean(Vml("GetProperty", "txtGroup", "Text") or "")
+if title == "" then return Gmen.Hint("It needs a title.") end
+if title:find("=", 1, true) or group:find("=", 1, true) then return Gmen.Hint("A title can't have = in it.") end
+if cmd == "" then return Gmen.Hint("It needs a command: what should it start?") end
+local line = (group ~= "" and (group .. " > ") or "") .. title .. " = " .. cmd
+local lines, it = Gmen.Lines(), Gmen.Sel()
+if Gmen.adding or not it then
+  local at = (Gmen.adding and Gmen.adding.after > 0) and (Gmen.adding.after + 1) or (#lines + 1)
+  table.insert(lines, at, line)
+  Gmen.Put(lines, at)
+  Gmen.Hint("Added: " .. title)
+else
+  lines[it.line] = line
+  Gmen.Put(lines, it.line)
+  Gmen.Hint("Saved: " .. title)
+end
+LUA
+
+@Script ItemDel
+Interpreter=lua
+<<LUA
+local it = Gmen.Sel()
+if not it then return Gmen.Hint("Pick an item first.") end
+local yes = Vml("ConfirmDialog", "Take \"" .. it.label .. "\" off the menu?", "gmen")
+if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+local lines = Gmen.Lines()
+table.remove(lines, it.line)
+Gmen.Put(lines, 0)
+Gmen.Hint("Removed: " .. it.label)
+LUA
+
+@Script ItemUp
+Interpreter=lua
+<<LUA
+Gmen.Move(-1)
+LUA
+
+@Script ItemDown
+Interpreter=lua
+<<LUA
+Gmen.Move(1)
 LUA
