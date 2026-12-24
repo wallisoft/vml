@@ -16,7 +16,7 @@ Bob builds on any machine he can reach over SSH without a password: he sends you
 
 **New**, a name, `user@address` (or a name from `~/.ssh/config`), **Save**. The OS is found by asking, once Bob is in.
 
-**Send key…** gives the machine this computer's key. A terminal opens and the machine asks for your password there, once: you type it to SSH itself, so Bob never sees a password and keeps none. From then on it is the key. A Windows PC with no password login over SSH: **Copy a Windows command for it**, and paste that in PowerShell on the PC.
+**Send key…** gives the machine this computer's key. A terminal opens and the machine asks for your password there, once: you type it to SSH itself, so Bob never sees a password and keeps none. From then on it is the key. A machine with no password login over SSH: **Copy a … command for it** gives one line to paste there instead, for the kind of machine picked in the list (a terminal on Linux, PowerShell on Windows).
 
 The key shown is the public half: safe to show and to paste. The private half stays in `~/.ssh` on this computer. **Make a key** appears if this computer has none.
 

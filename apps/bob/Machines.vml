@@ -242,10 +242,10 @@ Canvas.Left=268
 Canvas.Top=496
 Width=230
 Height=30
-Content=Copy a Windows command for it
+Content=Copy a Linux command for it
 Anchor=Bottom,Left
 OnClick=McWin
-ToolTip=For a Windows PC that has no password login over SSH: paste this in PowerShell there and it takes the key
+ToolTip=For a machine with no password login over SSH: paste this there (a terminal on Linux, PowerShell on Windows) and it takes the key
 
 @Button mcClose
 Parent=mc
@@ -338,6 +338,9 @@ local here = m.reach == "here"
 Vml("SetProperty", "mcHost", "IsEnabled", here and "false" or "true")
 Vml("SetProperty", "mcSend", "IsEnabled", (here or m.reach == "ok") and "false" or "true")
 Vml("SetProperty", "mcRemove", "IsEnabled", here and "false" or "true")
+-- the command to paste there, for the kind of machine picked
+Vml("SetSetting", "mc_os", m.os or "linux")
+Vml("SetProperty", "mcWin", "Content", "Copy a " .. (m.os == "windows" and "Windows" or "Linux") .. " command for it")
 LUA
 
 @Script McNew
@@ -426,8 +429,15 @@ LUA
 @Script McWin
 Interpreter=lua
 <<LUA
--- for a Windows PC Bob cannot reach with a password: one line to paste in PowerShell there (as that PC's user)
+-- for a machine Bob cannot reach with a password: one line to paste there, as its user, and it takes the key.
+-- Linux (the row picked says which): a terminal. Windows: PowerShell.
 local k = Vml("GetSetting", "mc_key")
+if Vml("GetSetting", "mc_os") ~= "windows" then
+    Vml("ClipboardSet", "mkdir -p ~/.ssh && chmod 700 ~/.ssh && { grep -qxF '" .. k .. "' ~/.ssh/authorized_keys 2>/dev/null || echo '" .. k ..
+        "' >> ~/.ssh/authorized_keys; } && chmod 600 ~/.ssh/authorized_keys && echo 'Key in place.'")
+    Vml("SetProperty", "mcSays", "Text", "Copied: paste it in a terminal on that machine (as the user Bob signs in as).")
+    return
+end
 Vml("ClipboardSet", "$k='" .. k .. "'; if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) " ..
     "{ $f=\"$env:ProgramData\\ssh\\administrators_authorized_keys\"; Add-Content $f $k -Encoding ascii; icacls $f /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' } " ..
     "else { New-Item -ItemType Directory -Force \"$env:USERPROFILE\\.ssh\" | Out-Null; Add-Content \"$env:USERPROFILE\\.ssh\\authorized_keys\" $k -Encoding ascii }")
