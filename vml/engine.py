@@ -1016,17 +1016,18 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         return "ready"
 
     def _windows_font(self):
-        """Windows' 9pt Segoe UI draws thin in Qt beside Ubuntu's: heavier (Windows 11's own Segoe UI Variable, at
-        semibold: drawn with ClearType it has Regular, Semibold and Bold, nothing between; Windows 10's Segoe UI,
-        hinted fully). VML_FONT_WEIGHT (100-900) sets it: 400 is Windows' regular."""
+        """Text as Windows 11's own apps draw it: Segoe UI Variable (where the machine has it: Windows 10 keeps its
+        Segoe UI) at Windows' regular weight, with letters placed exactly and not pulled onto whole pixels, so that it
+        reads evenly at any screen scaling. (Semibold and full hinting were tried, to look heavier, and looked wide and
+        cramped by turns at scalings between the steps.) VML_FONT_WEIGHT (100-900) sets another weight: 400 is regular."""
         from PySide6.QtGui import QFont, QFontDatabase
         try:
-            weight = int(os.environ.get("VML_FONT_WEIGHT") or 600)
+            weight = int(os.environ.get("VML_FONT_WEIGHT") or 400)
             f = QFont(self.app.font())
-            if weight != 400 and "Segoe UI Variable Text" in QFontDatabase.families():
+            if "Segoe UI Variable Text" in QFontDatabase.families():
                 f.setFamily("Segoe UI Variable Text")
             f.setWeight(QFont.Weight(max(100, min(900, weight))))
-            f.setHintingPreference(QFont.PreferFullHinting)
+            f.setHintingPreference(QFont.PreferNoHinting)
             self.app.setFont(f)
         except Exception as exc:
             log(f"font: {exc}")
