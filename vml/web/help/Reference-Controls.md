@@ -1,6 +1,6 @@
 # Controls reference
 
-Every control in Visualised 1.18.1, with its properties and events. Generated from the engine itself (`tools/make_reference.py`).
+Every control in Visualised 1.19.0, with its properties and events. Generated from the engine itself (`tools/make_reference.py`).
 
 Set a property in the form (`Background=#FFFFFF`) or from a script (`Vml("SetProperty", "btnGo", "Background", "#FFFFFF")`); read it with `GetProperty`. An event's value is the script to run (`OnClick=SaveIt`).
 
@@ -996,7 +996,8 @@ Has the properties [every control](#every-control) has.
 | `AppBar` | true/false | Terms · About · version along the foot, with ⚠ when there's a newer one: vml/appbar.py. Default `false`. |
 | `LinkPass` | text | Put in by Visualised Pro when it saves an app that uses Link: see vml/link.py. |
 | `Modal` | true/false | Opened as a dialog: the rest of the app waits until it closes. Default `false`. |
-| `PhoneFit` | choice (Fit, None) | On a phone: Fit scales the form to the screen's width; None leaves it at its own size. |
+| `PhoneFit` | choice (Fit, Width, None) | On a phone: Fit scales the form to the screen's width; None leaves it at its own size. |
+| `PhoneTurn` | choice (Any, Portrait, Landscape) | Which way up the phone app is held to. |
 | `Resizable` | true/false | Applied by the engine when shown. Default `true`. |
 | `WebFit` | choice (Window, Fill) | As a web page on a phone: scale to the screen's width, or leave alone. |
 | `WindowState` | choice (Normal, Maximized, Auto, FullScreen) | How it opens on a computer: Auto is maximised on an HD screen or smaller. |

@@ -1,6 +1,6 @@
 # Commands reference
 
-Every `Vml()` command a script can call, in Visualised 1.18.1. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
+Every `Vml()` command a script can call, in Visualised 1.19.0. Generated from the engine itself (`tools/make_reference.py`): the descriptions are the engine's own.
 
 A command is called as `Vml("Name", arguments...)` and returns text (`""` when there's nothing to say). Arguments in [brackets] can be left out. A command that goes wrong is logged and returns `""`: press **F12** while the designer runs your app to see every call and what came back.
 
@@ -1114,6 +1114,12 @@ WatchSound hears nothing for this many milliseconds from now: call it just befor
 
 How many items a ListBox or ComboBox holds.
 
+### LanDiscover
+
+`Vml("LanDiscover", [handler], [tag])`
+
+What on this network says what it is, when asked the way home devices agree on (televisions, speakers, routers, printers; small plugs and bulbs mostly don't answer): the handler gets tag, JSON [{"host": "192.168.1.60", "name": "Living Room TV", "maker": "Panasonic", "model": "VIERA", "number": "TX-49EX580B", "serial": "...", "server": "..."}, ...] in the device's own words (number: its model number, as on the label on its back; each empty where it gives none) and, if it couldn't, why not. It takes about four seconds. With LanScan, which finds what has a port open, it tells an app what each thing is.
+
 ### LanRequest
 
 `Vml("LanRequest", [method], [url], [headers], [body], [handler], [tag])`
@@ -1254,4 +1260,4 @@ Listen through the phone's microphone for a sound that stands out from the room 
 
 Commands the designer itself is built from (its forms are VML too). Handy for tools that work on forms; most apps never need them.
 
-`AddDesignControl`, `AndroidKey`, `AndroidKeyRestore`, `AndroidKeySave`, `AndroidTv`, `ClearDesign`, `DuplicateControl`, `ExportApk`, `ExportApp`, `ExportHtml`, `ExportVml`, `GetControlAt`, `GetControlEvents`, `GetControlTypes`, `GetCurrentControl`, `GetDesignMenu`, `GetDesignScript`, `GetFocusedControlName`, `GetResizeZone`, `GetSelectedControlName`, `ImportForm`, `ImportProject`, `ImportVml`, `LoadControlTemplate`, `MenuAddItem`, `MenuDeleteItem`, `PhonePairCode`, `PhoneShare`, `PhoneShareStatus`, `PhoneSize`, `PhonesNearby`, `PreviewDesign`, `PreviewInBrowser`, `PreviewOnPhone`, `ProjectAdd`, `ProjectClose`, `ProjectDatabase`, `ProjectInFolder`, `ProjectInfo`, `ProjectName`, `ProjectNew`, `ProjectOpen`, `ProjectPath`, `ProjectRemove`, `ProjectSetName`, `ProjectSetStartup`, `ProjectTree`, `Redo`, `RenameControl`, `RunProject`, `SelectControl`, `SetCurrentControl`, `SetDesignMenu`, `SetDesignScript`, `SetParent`, `ShowContextMenu`, `Undo`, `UndoMark`, `UndoReset`
+`AddDesignControl`, `AndroidKey`, `AndroidKeyRestore`, `AndroidKeySave`, `AndroidTv`, `ClearDesign`, `DuplicateControl`, `ExportApk`, `ExportApp`, `ExportHtml`, `ExportVml`, `GetControlAt`, `GetControlEvents`, `GetControlTypes`, `GetCurrentControl`, `GetDesignMenu`, `GetDesignScript`, `GetFocusedControlName`, `GetResizeZone`, `GetSelectedControlName`, `ImportForm`, `ImportProject`, `ImportVml`, `LoadControlTemplate`, `MenuAddItem`, `MenuDeleteItem`, `PhonePairCode`, `PhoneShare`, `PhoneShareStatus`, `PhoneSize`, `PhoneTurn`, `PhonesNearby`, `PreviewDesign`, `PreviewInBrowser`, `PreviewOnPhone`, `ProjectAdd`, `ProjectClose`, `ProjectDatabase`, `ProjectInFolder`, `ProjectInfo`, `ProjectName`, `ProjectNew`, `ProjectOpen`, `ProjectPath`, `ProjectRemove`, `ProjectSetName`, `ProjectSetStartup`, `ProjectTree`, `Redo`, `RenameControl`, `RunProject`, `SelectControl`, `SetCurrentControl`, `SetDesignMenu`, `SetDesignScript`, `SetParent`, `ShowContextMenu`, `Undo`, `UndoMark`, `UndoReset`
