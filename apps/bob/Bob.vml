@@ -8,7 +8,9 @@
 #
 #   The recipes: each project's recipe.vml, in VML (what to build and where;
 #   see tools/bob/recipe.py). The machines: ~/.config/bob/machines.vml
-#   (Project ▾ > Machines…). New project makes a recipe for you.
+#   (Project ▾ > Machines…: who lets this computer in, its SSH key, and
+#   sending it). New project makes a recipe for you. A build of Kind=install
+#   puts the released version on those machines.
 #   Set up… says where the repo is (~/projects/vml-github unless you say);
 #   BOB_REPO in the environment wins.
 #   GitHub: Bob keeps an eye on the repo's Actions too (with the gh command,
@@ -24,7 +26,7 @@
 
 @Window Bob
 Title=Bob build tool
-Version=3.1
+Version=3.2
 AppBar=true
 Terms=https://tiny-web.uk/terms.php
 About=Bob builds your Visualised projects, here and on any machine you can reach over SSH. https://bob.vml.onl
@@ -602,22 +604,23 @@ for i, b in ipairs(builds) do
         {"FontSize", "34"}, {"Foreground", "#9CA3AF"}, {"Text", "●"} })
     make("TextBlock", "name" .. i, card, { {"Canvas.Left", tostring(nx)}, {"Canvas.Top", "12"}, {"Width", tostring(w - nx - 8)}, {"Height", "24"},
         {"FontSize", narrow and "14" or "16"}, {"FontWeight", "Bold"}, {"Text", b.name} })
-    local where = b.kind == "github" and (b["local"] and "from the builds here" or "on GitHub Actions") or b.host == "" and "on this computer" or
+    local where = b.kind == "github" and (b["local"] and "from the builds here" or "on GitHub Actions") or
+        b.kind == "install" and ("on " .. b.machine) or b.host == "" and "on this computer" or
         ("on " .. b.machine .. (b.os ~= "" and (", " .. b.os) or "") .. ": asking…")
     make("TextBlock", "host" .. i, card, { {"Canvas.Left", tostring(nx)}, {"Canvas.Top", "36"}, {"Width", tostring(w - nx - 8)}, {"Height", "20"},
         {"Foreground", "#6B7280"}, {"Text", where} })
     make("TextBlock", "stage" .. i, card, { {"Canvas.Left", "16"}, {"Canvas.Top", "66"}, {"Width", tostring(w - 30)}, {"Height", "22"},
-        {"FontWeight", "Bold"}, {"Text", "Not built yet"} })
+        {"FontWeight", "Bold"}, {"Text", b.kind == "install" and "As released" or "Not built yet"} })
     make("TextBlock", "detail" .. i, card, { {"Canvas.Left", "16"}, {"Canvas.Top", "88"}, {"Width", tostring(w - 30)}, {"Height", "20"},
         {"FontSize", "11"}, {"Foreground", "#6B7280"}, {"Text", b.kind == "export" and "quick export" or
-            b.kind == "github" and "not part of Build all" or ""} })
+            (b.kind == "github" or b.kind == "install") and "not part of Build all" or ""} })
     make("TextBlock", "time" .. i, card, { {"Canvas.Left", "16"}, {"Canvas.Top", "116"}, {"Width", "100"}, {"Height", "22"},
         {"Foreground", "#374151"}, {"Text", ""} })
     -- a release card has two buttons on one row: when the card is too narrow for both at full width, they share it
     local pw, rw = bw + (narrow and 6 or 20), bw
     if b.kind == "github" and 14 + pw + 8 + rw + 14 > w then pw = math.floor((w - 36) / 2); rw = w - 36 - pw end
     make("Button", "btn" .. i, card, { {"Canvas.Left", tostring(w - rw - 14)}, {"Canvas.Top", "106"}, {"Width", tostring(rw)}, {"Height", "34"},
-        {"Content", b.kind == "github" and "Release" or "Build"} })
+        {"Content", b.kind == "github" and "Release" or b.kind == "install" and "Install" or "Build"} })
     Vml("SetEvent", "btn" .. i, "OnClick", "BuildOne(" .. i .. ")")
     if b.kind == "github" then                     -- also a quiet rolling build: this computer's builds, no pill
         make("Button", "btnE" .. i, card, { {"Canvas.Left", "14"}, {"Canvas.Top", "106"},
@@ -755,6 +758,14 @@ if Vml("GetSetting", "bob_kind_" .. i) == "github" then          -- a release: s
     end
     if yes ~= true and yes ~= "true" and yes ~= "True" then return end
 end
+if Vml("GetSetting", "bob_kind_" .. i) == "install" then         -- onto your machines: say which, and ask
+    local info = require("dkjson").decode(Vml("Shell", Vml("RunScript", "Bob", '--config "' .. Vml("GetSetting", "bob_config") .. '" --list') .. " 2>/dev/null") or "") or {}
+    local b = (info.builds or {})[i] or {}
+    local yes = Vml("ConfirmDialog", "Put " .. Vml("GetSetting", "bob_name") .. " " .. (info.version or "") .. " on " .. (b.machine or "your machines") .. "?\n\n" ..
+        "Each fetches the installer from the GitHub release, checks it against GitHub's checksum, installs it, and starts " ..
+        "the program again if it was running. One that is asleep is passed over; one that has this version already is left alone.", "Install")
+    if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+end
 Vml("SetProperty", "logs", "SelectedIndex", tostring(i))      -- (GitHub is tab 0)
 Vml("RunScript", "Start", tostring(i))
 LUA
@@ -821,7 +832,8 @@ Interpreter=lua
 local n = tonumber(Vml("GetSetting", "bob_n")) or 0
 if n > 0 then Vml("SetProperty", "logs", "SelectedIndex", "1") end
 for i = 1, n do                                   -- (a GitHub release only when its own button's pressed)
-    if Vml("GetSetting", "bob_kind_" .. i) ~= "github" then Vml("RunScript", "Start", tostring(i)) end
+    local kind = Vml("GetSetting", "bob_kind_" .. i)           -- (nor an install: that follows a release, when asked)
+    if kind ~= "github" and kind ~= "install" then Vml("RunScript", "Start", tostring(i)) end
 end
 LUA
 
@@ -873,8 +885,9 @@ if good and before ~= "" then
     Vml("SetProperty", "stage" .. i, "Text", "Released already")
     Vml("SetProperty", "detail" .. i, "Text", "raise the version for a new one")
 elseif good then
-    Vml("SetProperty", "stage" .. i, "Text", "Green: built in " .. took)
-    Vml("SetProperty", "detail" .. i, "Text", (Vml("GetSetting", "bob_out_" .. i):gsub("^" .. (os.getenv("HOME") or "~"), "~")))
+    local inst = Vml("GetSetting", "bob_kind_" .. i) == "install"
+    Vml("SetProperty", "stage" .. i, "Text", inst and ("Green: installed in " .. took) or ("Green: built in " .. took))
+    Vml("SetProperty", "detail" .. i, "Text", inst and "on every machine listed" or (Vml("GetSetting", "bob_out_" .. i):gsub("^" .. (os.getenv("HOME") or "~"), "~")))
 else
     local log = Vml("GetSetting", "bob_log_" .. i)
     local why = (Vml("Shell", 'grep -m1 -E "FAILED|Error|error:|Can.t reach" "' .. log .. '" 2>/dev/null || tail -1 "' .. log .. '"') or ""):gsub("%s+$", "")
@@ -995,11 +1008,8 @@ LUA
 @Script Machines
 Interpreter=lua
 <<LUA
--- The machines Bob builds on: a small JSON file, opened in the text editor. Back here, the cards follow it.
-local file = (Vml("Shell", Vml("RunScript", "Bob", "--machines") .. ' >/dev/null 2>&1; printf %s "${BOB_MACHINES:-$HOME/.config/bob/machines.vml}"') or ""):gsub("%s+$", "")
-Vml("RunScript", "EditText", file)
-Vml("SetProperty", "StatusBar", "Text", "Machines: " .. (file:gsub("^" .. (os.getenv("HOME") or "~"), "~")) ..
-    "   add one: @Machine mini, Host=mini, OS=linux; then pick the project again")
+-- The machines Bob builds and installs on: who lets this computer in, its key, and sending it (Machines.vml)
+Vml("FormOpen", "Machines.vml")
 LUA
 
 @Script EditText

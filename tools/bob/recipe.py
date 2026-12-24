@@ -32,6 +32,12 @@ Bob's recipes and machines, written in VML: what to build and where, read the sa
     Kind=export
     Platforms=linux, windows
 
+    @Build Install                       the released version, put on your machines: each fetches the installer
+    Text=Install on my machines          from the GitHub release, checks it against GitHub's checksum, installs it
+    Kind=install                         (.deb with sudo / Setup.exe, silently) and starts the program again if it
+    Machines=here, slim, a8              was running. Machines= which (all of them unless you say); From= which
+                                         release build, when there is more than one. Not part of Build all.
+
     @Build GitHub                        a release on GitHub: tags the pushed commit, pushes the tag, and
     Text=GitHub release                  follows the Actions run it starts, live, on its card
     Kind=github                          (not part of Build all: only when its own Build is pressed)
@@ -157,7 +163,9 @@ def recipe_from_vml(text):
                     build[f"{k.lower()}_{o}"] = q[f"{k}.{o.capitalize()}"]
         if q.get("AssetsRepo"):
             build["assets_repo"] = q["AssetsRepo"]
-        for k, key in (("Platforms", "platforms"), ("Assets", "assets"), ("AssetFiles", "asset_files")):
+        if q.get("From"):                                    # (an install: which release build it takes)
+            build["from"] = q["From"]
+        for k, key in (("Platforms", "platforms"), ("Assets", "assets"), ("AssetFiles", "asset_files"), ("Machines", "machines")):
             if q.get(k):
                 build[key] = _items(q[k])
         cfg["builds"].append(build)
@@ -212,6 +220,10 @@ def recipe_to_vml(cfg, title=None):
             out.append(f"AssetsRepo={b['assets_repo']}")
         if b.get("asset_files"):
             out.append("AssetFiles=" + ", ".join(b["asset_files"]))
+        if b.get("from"):
+            out.append(f"From={b['from']}")
+        if b.get("machines"):
+            out.append("Machines=" + ", ".join(b["machines"]))
     return "\n".join(out) + "\n"
 
 

@@ -6,20 +6,32 @@
 
 Bob builds on any machine he can reach over SSH without a password: he sends your project's source, builds it there, and brings the results back. This page adds a Windows PC and a Linux box.
 
-## The machines file
+## The Machines screen
 
-**Project ▾ > Machines…** opens `~/.config/bob/machines.vml`:
+**Project ▾ > Machines…** lists the machines and asks each one what Bob can do there:
+
+- **✓ in by key**: Bob gets in without a password. **✗** says why not: it wants a password (no key yet), it has not been met before, or there is no answer.
+- **sudo wants a password**: Bob can build there but cannot install (Linux).
+- **signed in at the desktop**: Bob can start a program there after installing it.
+
+**New**, a name, `user@address` (or a name from `~/.ssh/config`), **Save**. The OS is found by asking, once Bob is in.
+
+**Send key…** gives the machine this computer's key. A terminal opens and the machine asks for your password there, once: you type it to SSH itself, so Bob never sees a password and keeps none. From then on it is the key. A Windows PC with no password login over SSH: **Copy a Windows command for it**, and paste that in PowerShell on the PC.
+
+The key shown is the public half: safe to show and to paste. The private half stays in `~/.ssh` on this computer. **Make a key** appears if this computer has none.
+
+The list is kept in `~/.config/bob/machines.vml` (`@Machine a8`, `Host=a8`, `OS=windows`), should you want it as text. A recipe's build says which machine with `Machine=a8`.
+
+## Install on my machines
+
+A recipe can end with:
 
 ```
-@Machine here
-OS=linux
-
-@Machine a8
-Host=a8
-OS=windows
+@Build Install
+Kind=install
 ```
 
-`Host` is how SSH reaches it: a name from `~/.ssh/config`, or `user@address`. A recipe's build says which machine with `Machine=a8`. Save, then pick the project again in Bob.
+Its card puts the released version on every machine in the list (or `Machines=here, slim`). Each machine fetches the installer from the GitHub release itself (the `.deb`, or `Setup.exe`), checks it against the checksum GitHub holds, installs it, and starts the program again if it was running. A machine that is asleep is passed over, one that has the version already is left alone, and the log says which was which. It is not part of Build all: press it after a release.
 
 ## Step 1: A Windows PC
 

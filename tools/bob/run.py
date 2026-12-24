@@ -631,6 +631,8 @@ def build_release(cfg_path, cfg, build, version):
 def run_build(cfg_path, cfg, build, install):
     if build.get("kind") == "github":
         return github(cfg_path, cfg, build)
+    if build.get("kind") == "install":                      # the released version, onto your machines
+        return install_on(cfg_path, cfg, build)
     name, m = where(build)
     kind = build.get("kind", "compiled")
     if kind == "export" and is_here(m):                      # (an export here needs nothing the others use)
@@ -1024,6 +1026,274 @@ def new_recipe(proj):
     return str(target)
 
 
+# --- the machines: this computer's key, who lets it in, and putting a release on them ---------------------------------
+
+def ssh_key(make=False):
+    """This computer's public key (the file), or None. make: an ed25519 one is made if there is none (no passphrase:
+    builds run unattended, and it never leaves this computer)."""
+    d = Path.home() / ".ssh"
+    for n in ("id_ed25519", "id_ecdsa", "id_rsa"):
+        if (d / (n + ".pub")).is_file():
+            return d / (n + ".pub")
+    if not make:
+        return None
+    import getpass
+    import socket
+    d.mkdir(mode=0o700, exist_ok=True)
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"{getpass.getuser()}@{socket.gethostname()}",
+                    "-f", str(d / "id_ed25519")], check=True)
+    return d / "id_ed25519.pub"
+
+
+def ssh_try(host, command, timeout=14, stdin=None):
+    """(how it went, what it said). 'ok'; 'nokey': it answers but wants a password; 'stranger': never met, its host key
+    isn't known here; 'down': no answer. Never asks anything (BatchMode): a check must not hang on a prompt."""
+    try:
+        p = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=6", host, command], capture_output=True,
+                           text=True, timeout=timeout, input=stdin)
+    except subprocess.TimeoutExpired:
+        return "down", ""
+    err = p.stderr or ""
+    if p.returncode == 255:
+        if "Permission denied" in err or "Too many authentication failures" in err:
+            return "nokey", ""
+        if "Host key verification failed" in err:
+            return "stranger", ""
+        return "down", (err.strip().splitlines() or [""])[-1]
+    return "ok", p.stdout
+
+
+def machine_check(name, m):
+    """What Bob can do on a machine, found by asking it: does the key get in, which OS is it really, can it install
+    (sudo without a password, on Linux), is anyone signed in at its desktop (to start a program there)."""
+    r = {"name": name, "host": m.get("host") or "", "os": m.get("os") or "linux", "reach": "here", "sudo": False, "desk": False}
+    if is_here(m):
+        r["sudo"] = subprocess.call(["sudo", "-n", "true"], stderr=subprocess.DEVNULL) == 0 if r["os"] != "windows" else True
+        r["desk"] = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) or r["os"] == "windows"
+        r["says"] = "this computer" + ("" if r["sudo"] else " · sudo wants a password: Bob cannot install here")
+        return r
+    # (which OS, asked in a way cmd, PowerShell and a Unix shell all take: only Windows answers Windows_NT)
+    how, out = ssh_try(r["host"], "echo %OS% $env:OS")
+    r["reach"] = how
+    if how != "ok":
+        r["says"] = {"nokey": "answers, but wants a password: Send key…", "stranger": "not met before: Send key… introduces it",
+                     "down": "no answer: asleep, off, or the name is wrong"}[how]
+        return r
+    r["os"] = "windows" if "Windows_NT" in out else "linux"
+    if r["os"] == "windows":
+        _, out = ssh_try(r["host"], "quser")
+        r["sudo"], r["desk"] = True, "Active" in out
+    else:
+        _, out = ssh_try(r["host"], "sudo -n true 2>/dev/null && echo SUDO; loginctl list-sessions --no-legend 2>/dev/null | grep -w \"$USER\" | grep -q seat && echo DESK")
+        r["sudo"], r["desk"] = "SUDO" in out, "DESK" in out
+    r["says"] = "in by key" + ("" if r["sudo"] else " · sudo wants a password: builds yes, installs no") + \
+                (" · signed in at the desktop" if r["desk"] else " · nobody signed in")
+    return r
+
+
+def machines_check():
+    from concurrent.futures import ThreadPoolExecutor
+    ms = machines()
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        return list(ex.map(lambda kv: machine_check(*kv), ms.items()))
+
+
+def machine_set(name, host, os_name):
+    name = re.sub(r"[^A-Za-z0-9_.-]", "", name or "")
+    if not name:
+        fail("a machine needs a name (letters and numbers)")
+    ms = machines()
+    if name == "here" or not host:
+        ms[name] = {"os": os_name or ms.get(name, {}).get("os") or "linux"}
+    else:
+        ms[name] = {"host": host.strip(), "os": os_name or "linux"}
+    MACHINES.write_text(vmlrecipe.machines_to_vml(ms), encoding="utf-8")
+
+
+def machine_remove(name):
+    ms = machines()
+    if name == "here":
+        fail("'here' is this computer: it stays")
+    users = [p["name"] for p in projects() if any((b.get("machine") or "here") == name for b in (vmlrecipe.load(p["config"]).get("builds") or []))] if name in ms else []
+    if users:
+        fail(f"{name} builds {', '.join(users)}: change their recipes first")
+    ms.pop(name, None)
+    MACHINES.write_text(vmlrecipe.machines_to_vml(ms), encoding="utf-8")
+
+
+PS_ADD_KEY = r'''
+$k = '%KEY%'
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($admin) { $f = "$env:ProgramData\ssh\administrators_authorized_keys" }
+else { $d = "$env:USERPROFILE\.ssh"; New-Item -ItemType Directory -Force $d | Out-Null; $f = "$d\authorized_keys" }
+$have = @(); if (Test-Path $f) { $have = @(Get-Content $f) }
+if ($have -contains $k) { Write-Host "It has this key already ($f)." }
+else { Add-Content -Path $f -Value $k -Encoding ascii; Write-Host "Key added to $f" }
+if ($admin) { icacls $f /inheritance:r /grant "*S-1-5-32-544:F" /grant "*S-1-5-18:F" | Out-Null }
+'''
+
+
+def send_key(name):
+    """Give a machine this computer's key, so Bob gets in without a password from then on. Run in a terminal: the
+    machine asks for your password there, this once, and you type it to ssh itself (Bob never sees it)."""
+    m = machines().get(name)
+    if m is None or is_here(m):
+        fail(f"{name!r} is not another machine in {MACHINES}")
+    pub = ssh_key(make=True)
+    key = pub.read_text().strip()
+    print(f"Sending this computer's key ({pub}) to {name} ({m['host']}).")
+    print("It asks for your password on that machine, this once. If it has not been met before, ssh asks first whether to trust it.\n")
+    if (m.get("os") or "linux") == "windows":
+        code = sh(["ssh", m["host"], powershell(PS_ADD_KEY.replace("%KEY%", key))])
+    else:
+        code = sh(["ssh-copy-id", "-i", str(pub), m["host"]])
+    how, _ = ssh_try(m["host"], "echo hello")
+    print("\n" + ("Done: Bob gets in by key now." if how == "ok" else f"Not in yet ({how}, ssh said {code}). On Windows the OpenSSH Server feature has to be on."))
+    return 0 if how == "ok" else 1
+
+
+SH_INSTALL = r'''
+PKG='%PKG%'; VER='%VER%'; URL='%URL%'; SHA='%SHA%'
+was=$(dpkg-query -W -f='${Version}' "$PKG" 2>/dev/null)
+[ "$was" = "$VER" ] && { echo "SAY has $VER already"; exit 0; }
+sudo -n true 2>/dev/null || { echo "SAY sudo wants a password there, so Bob cannot install"; exit 4; }
+d=$(mktemp -d) && cd "$d" || exit 9
+trap 'cd /; rm -rf "$d"' EXIT
+curl -fsSL --retry 2 -o app.deb "$URL" || { echo "SAY could not fetch it from GitHub"; exit 2; }
+echo "$SHA  app.deb" | sha256sum -c - >/dev/null 2>&1 || { echo "SAY the download does not match the release's checksum: not installed"; exit 3; }
+PKG=$(dpkg-deb -f app.deb Package); new=$(dpkg-deb -f app.deb Version); was=$(dpkg-query -W -f='${Version}' "$PKG" 2>/dev/null)
+# what is running of it now (by the program file, under /opt/PKG), and how the first of them was started and on which
+# desktop: to start it again just the same
+pids=""; top=""
+for p in /proc/[0-9]*; do
+  e=$(readlink "$p/exe" 2>/dev/null) || continue
+  case "$e" in /opt/$PKG/*) [ "$(stat -c %u "$p")" = "$(id -u)" ] && pids="$pids ${p#/proc/}";; esac
+done
+for p in $pids; do pp=$(ps -o ppid= -p "$p" | tr -d ' '); case " $pids " in *" $pp "*) ;; *) top=$p;; esac; done
+mine=""; a=$$; while [ -n "$a" ] && [ "$a" -gt 1 ]; do case " $pids " in *" $a "*) mine=1;; esac; a=$(ps -o ppid= -p "$a" | tr -d ' '); done
+[ -n "$top" ] && { cp "/proc/$top/environ" env0; cp "/proc/$top/cmdline" cmd0; }
+sudo -n dpkg -i app.deb >dpkg.log 2>&1 || { echo "SAY dpkg would not install it: $(tail -1 dpkg.log)"; exit 5; }
+r="(it was not running)"
+if [ -n "$mine" ]; then r="(it is the program running this: start it again yourself)"
+elif [ -n "$top" ]; then
+  kill $pids 2>/dev/null
+  for i in 1 2 3 4 5 6 7 8 9 10; do alive=""; for p in $pids; do [ -d "/proc/$p" ] && alive=1; done; [ -z "$alive" ] && break; sleep 0.5; done
+  mapfile -d '' -t argv < cmd0
+  # (all of it cut loose from this login, output and all: anything left holding the line open keeps ssh waiting)
+  ( while IFS= read -r -d '' kv; do export "$kv" 2>/dev/null; done < env0; cd "$HOME"; exec setsid "${argv[@]}" ) >/dev/null 2>&1 </dev/null &
+  sleep 3; r="but it did not start again: start it from the menu"
+  for p in /proc/[0-9]*; do e=$(readlink "$p/exe" 2>/dev/null); case "$e" in /opt/$PKG/*) r="and started again";; esac; done
+fi
+echo "SAY ${was:-new there}|$new|$r"
+'''
+
+PS_INSTALL = r'''
+$ProgressPreference = 'SilentlyContinue'
+$name = '%NAME%'; $ver = '%VER%'; $url = '%URL%'; $sha = '%SHA%'
+function Entry { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.PSChildName -like '*_is1' -and $_.DisplayName -like "$name*" } | Select-Object -First 1 }
+$e = Entry; $was = ''; if ($e) { $was = "$($e.DisplayVersion)" }
+if ($was -eq $ver) { Write-Host "SAY has $ver already"; exit 0 }
+$f = Join-Path $env:TEMP "bob-$name-Setup.exe"
+& curl.exe -fsSL --retry 2 -o $f $url
+if ($LASTEXITCODE -ne 0) { Write-Host 'SAY could not fetch it from GitHub'; exit 2 }
+if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $sha) { Remove-Item $f; Write-Host "SAY the download does not match the release's checksum: not installed"; exit 3 }
+# what is running of it now (by the program file, in its folder): stopped by number, and the first started again after
+$run = @(); $exe = $null
+if ($e -and $e.InstallLocation) {
+    $dir = $e.InstallLocation.TrimEnd('\') + '\'
+    $run = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) })
+    if ($run.Count) { $exe = ($run | Sort-Object StartTime | Select-Object -First 1).Path }
+}
+$run | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+$p = Start-Process $f -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+Remove-Item $f -ErrorAction SilentlyContinue
+if ($p.ExitCode -ne 0) { Write-Host "SAY its installer stopped with code $($p.ExitCode)"; exit 5 }
+$e = Entry; $now = '?'; if ($e) { $now = "$($e.DisplayVersion)" }
+$r = '(it was not running)'
+if ($exe) {                                                  # on the desktop of whoever is signed in: a task, run once, then gone
+    $t = "BobStart-$name"
+    schtasks /Create /TN $t /TR "`"$exe`"" /SC ONCE /ST 00:00 /IT /F 2>&1 | Out-Null
+    schtasks /Run /TN $t 2>&1 | Out-Null
+    Start-Sleep 4
+    schtasks /Delete /TN $t /F 2>&1 | Out-Null
+    $r = 'but it did not start again (is anyone signed in there?)'
+    if (Get-Process | Where-Object { $_.Path -eq $exe }) { $r = 'and started again' }
+}
+if (-not $was) { $was = 'new there' }
+Write-Host "SAY $was|$now|$r"
+'''
+
+
+def install_on(cfg_path, cfg, build):
+    """Put the released version on your machines: each fetches the installer from the GitHub release itself, checks it
+    against the checksum GitHub holds, installs it, and starts the program again if it was running. Machine by machine,
+    carrying on past one that is asleep; the last line says how many went well."""
+    version = version_of(cfg_path, cfg)
+    rel = next((b for b in cfg.get("builds") or [] if b.get("kind") == "github" and (not build.get("from") or b["name"] == build["from"])), None)
+    if rel is None:
+        fail("an install takes a release: this recipe has no GitHub release build" + (f" called {build['from']!r}" if build.get("from") else ""))
+    tag = (rel.get("tag") or "v{version}").format(version=version)
+    repo = rel.get("assets_repo") or rel.get("repo") or ((gh_json("repo", "view", "--json", "nameWithOwner") or {}).get("nameWithOwner") or "")
+    step(f"{cfg.get('name')} {version}: on your machines, from the release {tag}" + (f" ({repo})" if repo else ""))
+    back = gh_json("api", f"repos/{repo}/releases/tags/{tag}") if repo else None
+    if not back or not back.get("assets"):
+        fail(f"{tag} is not released yet (nothing on GitHub by that name): release it first")
+    files = {a["name"]: (a.get("browser_download_url") or "", str(a.get("digest") or "").replace("sha256:", "")) for a in back["assets"]}
+    pick = {"linux": next((n for n in files if n.endswith(".deb")), None),
+            "windows": next((n for n in files if n.lower().endswith("setup.exe")), None)}
+    ms = machines()
+    names = build.get("machines") or list(ms)
+    good, bad = 0, []
+    for name in names:
+        m = ms.get(name)
+        if m is None:
+            print(f"  {name}: no machine by that name in {MACHINES}", flush=True)
+            bad.append(name)
+            continue
+        osn = m.get("os") or "linux"
+        f = pick.get(osn)
+        if not f:
+            print(f"  {name}: the release has no {'.deb' if osn == 'linux' else 'Setup.exe'} for it", flush=True)
+            bad.append(name)
+            continue
+        url, sha = files[f]
+        if not sha:
+            print(f"  {name}: GitHub gives no checksum for {f}, so Bob will not install it unchecked", flush=True)
+            bad.append(name)
+            continue
+        print(f"  {name}: {f}…", flush=True)
+        fill = lambda s: s.replace("%PKG%", cfg.get("package") or (cfg.get("name") or "").lower()).replace("%NAME%", cfg.get("name") or "") \
+                          .replace("%VER%", version).replace("%URL%", url).replace("%SHA%", sha)
+        try:
+            if osn == "windows":
+                argv = [*SSH, m["host"], powershell(fill(PS_INSTALL))] if not is_here(m) else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", fill(PS_INSTALL)]
+                p = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+            else:
+                p = subprocess.run(["bash", "-s"] if is_here(m) else [*SSH, m["host"], "bash -s"], input=fill(SH_INSTALL), capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            print(f"  {name}: gave up after ten minutes", flush=True)
+            bad.append(name)
+            continue
+        say = next((l[4:].strip() for l in reversed((p.stdout or "").splitlines()) if l.startswith("SAY ")), "")
+        if p.returncode == 255 and not say:
+            say = "no answer over SSH (asleep? or no key: see Machines)"
+        elif not say:
+            say = "stopped without saying why: " + ((p.stderr or p.stdout or "").strip().splitlines() or ["?"])[-1][:160]
+        if say.count("|") == 2:
+            was, now, r = say.split("|")
+            say = f"{was} -> {now} {r}"
+        print(f"  {name}: {say}", flush=True)
+        if p.returncode == 0:
+            good += 1
+        else:
+            bad.append(name)
+    s = int(time.time() - STARTED)
+    if bad:
+        fail(f"{good} of {len(names)} done; not {', '.join(bad)} ({s}s)")
+    step(f"Done in {s // 60}m {s % 60:02d}s: {cfg.get('name')} {version} is on {', '.join(names)}")
+
+
 def _queue_build(a):
     """Hand a build to Bob's window instead of running it here: drop a job file Bob picks up, and open Bob if it's
     shut. So every build the API starts shows up live in Bob (what the person watches), not off in a headless shell."""
@@ -1062,6 +1332,14 @@ def main():
     ap.add_argument("--reset", metavar="MACHINE", help="clear a machine's build environment (venv, build folders)")
     ap.add_argument("--json", metavar="RECIPE", help="a recipe as JSON (for anything that wants JSON)")
     ap.add_argument("--to-vml", metavar="RECIPE_JSON", help="a JSON recipe (bob.json) as VML, written beside it")
+    ap.add_argument("--machines-check", action="store_true", help="ask every machine what Bob can do there, as JSON")
+    ap.add_argument("--machine-set", metavar="NAME", help="add or change a machine (with --host and --os)")
+    ap.add_argument("--host", default="", help="(--machine-set: its name in ~/.ssh/config, or user@address)")
+    ap.add_argument("--os", default="", help="(--machine-set: linux or windows)")
+    ap.add_argument("--machine-remove", metavar="NAME", help="take a machine off the list")
+    ap.add_argument("--key", action="store_true", help="this computer's public SSH key, as JSON (--make: made if there is none)")
+    ap.add_argument("--make", action="store_true")
+    ap.add_argument("--send-key", metavar="MACHINE", help="give a machine this computer's key (in a terminal: it asks for your password there, once)")
     ap.add_argument("--stop", action="store_true")
     ap.add_argument("--no-install", action="store_true", help="(script builds: {install} becomes --no-install)")
     ap.add_argument("--edge", action="store_true",
@@ -1080,6 +1358,21 @@ def main():
     if a.machines:
         print(json.dumps(machines()))
         return
+    if a.machines_check:
+        print(json.dumps(machines_check()))
+        return
+    if a.machine_set:
+        machine_set(a.machine_set, a.host, a.os)
+        return
+    if a.machine_remove:
+        machine_remove(a.machine_remove)
+        return
+    if a.key:
+        k = ssh_key(make=a.make)
+        print(json.dumps({"file": str(k or ""), "key": k.read_text().strip() if k else ""}))
+        return
+    if a.send_key:
+        sys.exit(send_key(a.send_key))
     if a.candidates:
         print(json.dumps(candidates()))
         return
@@ -1113,8 +1406,9 @@ def main():
         ms = machines()
         out = []
         for b in cfg.get("builds") or []:
-            m = ms.get(b.get("machine") or "here", {}) if b.get("kind") != "github" else {"os": "github"}
-            out.append({"name": b["name"], "machine": b.get("machine") or "here" if b.get("kind") != "github" else "GitHub",
+            m = ms.get(b.get("machine") or "here", {}) if b.get("kind") not in ("github", "install") else {"os": b.get("kind")}
+            out.append({"name": b["name"], "machine": ", ".join(b.get("machines") or list(ms)) if b.get("kind") == "install" else
+                        b.get("machine") or "here" if b.get("kind") != "github" else "GitHub",
                         "host": m.get("host") or "",
                         "os": m.get("os") or "", "kind": b.get("kind", "compiled"),
                         "uses_install": "{install}" in b.get("run", ""),

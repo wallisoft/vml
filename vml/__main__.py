@@ -188,7 +188,7 @@ def main():
         def snap():
             eng.windows[0].widget.grab().save(a.shot)
             eng.app.quit()
-        QTimer.singleShot(400, snap)
+        QTimer.singleShot(int(os.environ.get("VML_SHOT_MS") or 400), snap)   # (VML_SHOT_MS: longer, for a form that fills itself in the background)
     raise SystemExit(eng.run())
 
 

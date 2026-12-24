@@ -1,0 +1,440 @@
+# ============================================================================
+# Bob's machines: where Bob builds and installs, over SSH. The list is asked,
+# not assumed: each machine says whether this computer's key gets in, which OS
+# it really is, whether Bob can install there (sudo without a password, on
+# Linux) and whether anyone is signed in at its desktop. Send key... gives a
+# machine this computer's key, in a terminal where YOU type that machine's
+# password, once, to ssh itself: Bob never sees a password and keeps none.
+# All of it is run.py's (--machines-check, --machine-set, --machine-remove,
+# --key, --send-key): this form only shows it.
+# ============================================================================
+
+@Window Machines
+Title=Machines
+Width=760
+Height=560
+MinWidth=700
+MinHeight=520
+BorderBrush=#1F2937
+BorderThickness=2
+OnOpened=McOpened
+
+@Canvas mc
+Parent=Machines
+Background=#F3F4F6
+
+@Canvas mcHead
+Parent=mc
+Canvas.Left=0
+Canvas.Top=0
+Width=760
+Height=52
+Background=#1F2937
+Anchor=Top,Left,Right
+
+@TextBlock mcTitle
+Parent=mcHead
+Canvas.Left=16
+Canvas.Top=8
+Width=600
+Height=22
+FontSize=15
+FontWeight=Bold
+Foreground=#FFFFFF
+Text=Machines
+
+@TextBlock mcSub
+Parent=mcHead
+Canvas.Left=16
+Canvas.Top=29
+Width=720
+Height=18
+FontSize=11
+Foreground=#F59E0B
+Text=where Bob builds and installs, over SSH: by key, never a password
+
+@ListBox mcList
+Parent=mc
+Canvas.Left=12
+Canvas.Top=64
+Width=736
+Height=170
+FontFamily=monospace
+FontSize=12
+Anchor=Top,Bottom,Left,Right
+SelectionChanged=McPick
+
+@TextBlock mcLName
+Parent=mc
+Canvas.Left=12
+Canvas.Top=252
+Width=50
+Height=20
+Text=Name
+Anchor=Bottom,Left
+
+@TextBox mcName
+Parent=mc
+Canvas.Left=64
+Canvas.Top=246
+Width=120
+Height=30
+Anchor=Bottom,Left
+ToolTip=What Bob calls it: a recipe's Machine= says this
+
+@TextBlock mcLHost
+Parent=mc
+Canvas.Left=198
+Canvas.Top=252
+Width=40
+Height=20
+Text=Host
+Anchor=Bottom,Left
+
+@TextBox mcHost
+Parent=mc
+Canvas.Left=238
+Canvas.Top=246
+Width=250
+Height=30
+Anchor=Bottom,Left,Right
+ToolTip=user@address, or a name from ~/.ssh/config
+
+@ComboBox mcOs
+Parent=mc
+Canvas.Left=498
+Canvas.Top=246
+Width=104
+Height=30
+Items=linux,windows
+Anchor=Bottom,Right
+
+@Button mcSave
+Parent=mc
+Canvas.Left=612
+Canvas.Top=246
+Width=64
+Height=30
+Content=Save
+Anchor=Bottom,Right
+OnClick=McSave
+
+@Button mcNew
+Parent=mc
+Canvas.Left=684
+Canvas.Top=246
+Width=64
+Height=30
+Content=New
+Anchor=Bottom,Right
+OnClick=McNew
+
+@Button mcCheck
+Parent=mc
+Canvas.Left=12
+Canvas.Top=290
+Width=120
+Height=30
+Content=Check again
+Anchor=Bottom,Left
+OnClick=McCheck
+
+@Button mcSend
+Parent=mc
+Canvas.Left=140
+Canvas.Top=290
+Width=120
+Height=30
+Content=Send key…
+Anchor=Bottom,Left
+OnClick=McSend
+ToolTip=Give this machine this computer's key: a terminal opens, and it asks for your password there, once
+
+@Button mcRemove
+Parent=mc
+Canvas.Left=268
+Canvas.Top=290
+Width=100
+Height=30
+Content=Remove…
+Anchor=Bottom,Left
+OnClick=McRemove
+
+@TextBlock mcSays
+Parent=mc
+Canvas.Left=380
+Canvas.Top=296
+Width=368
+Height=20
+Foreground=#374151
+Text=
+Anchor=Bottom,Left,Right
+
+@TextBlock mcLKey
+Parent=mc
+Canvas.Left=12
+Canvas.Top=338
+Width=736
+Height=20
+FontWeight=Bold
+Text=This computer's key
+Anchor=Bottom,Left,Right
+
+@TextBlock mcKeyWhat
+Parent=mc
+Canvas.Left=12
+Canvas.Top=358
+Width=736
+Height=34
+FontSize=11
+Foreground=#6B7280
+TextWrapping=Wrap
+Anchor=Bottom,Left,Right
+Text=The public half, safe to show and to paste: a machine that holds it lets this computer in. The private half stays in ~/.ssh here and is never sent anywhere.
+
+@TextBox mcKey
+Parent=mc
+Canvas.Left=12
+Canvas.Top=396
+Width=736
+Height=58
+IsReadOnly=true
+AcceptsReturn=true
+TextWrapping=Wrap
+FontFamily=monospace
+FontSize=10
+Anchor=Bottom,Left,Right
+
+@Button mcCopy
+Parent=mc
+Canvas.Left=12
+Canvas.Top=462
+Width=120
+Height=30
+Content=Copy the key
+Anchor=Bottom,Left
+OnClick=McCopy
+
+@Button mcMake
+Parent=mc
+Canvas.Left=140
+Canvas.Top=462
+Width=120
+Height=30
+Content=Make a key
+Anchor=Bottom,Left
+OnClick=McMake
+IsVisible=false
+
+@Button mcWin
+Parent=mc
+Canvas.Left=268
+Canvas.Top=462
+Width=230
+Height=30
+Content=Copy a Windows command for it
+Anchor=Bottom,Left
+OnClick=McWin
+ToolTip=For a Windows PC that has no password login over SSH: paste this in PowerShell there and it takes the key
+
+@Button mcClose
+Parent=mc
+Canvas.Left=648
+Canvas.Top=462
+Width=100
+Height=30
+Content=Close
+Anchor=Bottom,Right
+OnClick=McClose
+
+@TextBox mcRaw
+Parent=mc
+Canvas.Left=0
+Canvas.Top=0
+Width=10
+Height=10
+IsVisible=false
+AcceptsReturn=true
+
+@Script McOpened
+Interpreter=lua
+<<LUA
+Vml("SetProperty", "mcOs", "SelectedIndex", "0")
+Vml("RunScript", "McKey")
+Vml("RunScript", "McCheck")
+LUA
+
+@Script McKey
+Interpreter=lua
+<<LUA
+-- this computer's public key, if it has one
+local k = require("dkjson").decode(Vml("Shell", Vml("RunScript", "Bob", "--key") .. " 2>/dev/null") or "") or {}
+local have = (k.key or "") ~= ""
+Vml("SetProperty", "mcKey", "Text", have and k.key or "This computer has no SSH key yet. Make a key makes one (in ~/.ssh), or Send key… makes it on the way.")
+Vml("SetProperty", "mcMake", "IsVisible", have and "false" or "true")
+Vml("SetProperty", "mcCopy", "IsEnabled", have and "true" or "false")
+Vml("SetProperty", "mcWin", "IsEnabled", have and "true" or "false")
+Vml("SetSetting", "mc_key", have and k.key or "")
+LUA
+
+@Script McCheck
+Interpreter=lua
+<<LUA
+-- ask them all, at once and in the background (one that's asleep takes a few seconds not to answer)
+Vml("SetProperty", "mcSays", "Text", "Asking the machines…")
+Vml("SetProperty", "mcRaw", "Text", "")
+Vml("RunProcess", Vml("RunScript", "Bob", "--machines-check") .. " 2>&1", "mcRaw", "McChecked")
+LUA
+
+@Script McChecked
+Interpreter=lua
+<<LUA
+local json = require("dkjson")
+local raw = Vml("GetProperty", "mcRaw", "Text") or ""
+local ms = json.decode(raw:match("%[.*%]") or "") or {}
+Vml("SetSetting", "mc_list", json.encode(ms))
+local keep = Vml("GetSetting", "mc_pick")
+local rows, sel, lame = {}, 0, 0
+for i, m in ipairs(ms) do
+    local mark = (m.reach == "ok" or m.reach == "here") and "✓" or "✗"
+    if mark == "✗" then lame = lame + 1 end
+    local row = mark .. " " .. m.name .. string.rep(" ", math.max(1, 10 - #m.name)) .. m.os .. string.rep(" ", 9 - #m.os) .. (m.says or "")
+    rows[#rows + 1] = (row:gsub(",", ";"))                  -- (the list's items are split at commas)
+    if m.name == keep then sel = i - 1 end
+end
+Vml("SetProperty", "mcList", "Items", table.concat(rows, ","))
+if #ms > 0 then
+    Vml("SetProperty", "mcList", "SelectedIndex", tostring(sel))
+    Vml("RunScript", "McPick")
+end
+Vml("SetProperty", "mcSays", "Text", #ms == 0 and ("Bob could not read the machines: " .. raw:sub(1, 80)) or
+    lame == 0 and "All of them let Bob in." or (lame .. " of " .. #ms .. " not letting Bob in: pick it for what to do"))
+LUA
+
+@Script McPick
+Interpreter=lua
+<<LUA
+-- the machine picked, in the boxes; and which buttons make sense for it
+local ms = require("dkjson").decode(Vml("GetSetting", "mc_list")) or {}
+local m = ms[(tonumber(Vml("GetProperty", "mcList", "SelectedIndex")) or -1) + 1]
+if not m then return end
+Vml("SetSetting", "mc_pick", m.name)
+Vml("SetProperty", "mcName", "Text", m.name)
+Vml("SetProperty", "mcHost", "Text", m.host or "")
+Vml("SetProperty", "mcOs", "SelectedIndex", m.os == "windows" and "1" or "0")
+local here = m.reach == "here"
+Vml("SetProperty", "mcHost", "IsEnabled", here and "false" or "true")
+Vml("SetProperty", "mcSend", "IsEnabled", (here or m.reach == "ok") and "false" or "true")
+Vml("SetProperty", "mcRemove", "IsEnabled", here and "false" or "true")
+LUA
+
+@Script McNew
+Interpreter=lua
+<<LUA
+Vml("SetSetting", "mc_pick", "")
+Vml("SetProperty", "mcList", "SelectedIndex", "-1")
+Vml("SetProperty", "mcName", "Text", "")
+Vml("SetProperty", "mcHost", "Text", "")
+Vml("SetProperty", "mcHost", "IsEnabled", "true")
+Vml("SetProperty", "mcSays", "Text", "A name for it, and user@address (or its name in ~/.ssh/config). Then Save.")
+LUA
+
+@Script McSave
+Interpreter=lua
+<<LUA
+-- add it, or change the one picked; then ask it straight away, so the row says what it can do
+local name = (Vml("GetProperty", "mcName", "Text") or ""):gsub("[^%w_.-]", "")
+local host = (Vml("GetProperty", "mcHost", "Text") or ""):gsub("[^%w_.@:-]", "")
+local osn = Vml("GetProperty", "mcOs", "SelectedIndex") == "1" and "windows" or "linux"
+if name == "" then Vml("SetProperty", "mcSays", "Text", "It needs a name.") return end
+if name ~= "here" and host == "" then Vml("SetProperty", "mcSays", "Text", "It needs a host: user@address, or a name from ~/.ssh/config.") return end
+local was = Vml("GetSetting", "mc_pick")
+local out = Vml("Shell", Vml("RunScript", "Bob", '--machine-set "' .. name .. '" --host "' .. host .. '" --os ' .. osn) .. " 2>&1") or ""
+if out:find("FAILED") then Vml("SetProperty", "mcSays", "Text", (out:gsub("%s+$", ""))) return end
+if was ~= "" and was ~= name and was ~= "here" then          -- renamed: the old name goes (unless a recipe builds on it)
+    Vml("Shell", Vml("RunScript", "Bob", '--machine-remove "' .. was .. '"') .. " 2>&1")
+end
+Vml("SetSetting", "mc_pick", name)
+Vml("SetSetting", "mc_changed", "1")
+Vml("RunScript", "McCheck")
+LUA
+
+@Script McRemove
+Interpreter=lua
+<<LUA
+local name = Vml("GetSetting", "mc_pick")
+if name == "" or name == "here" then return end
+local yes = Vml("ConfirmDialog", "Take " .. name .. " off Bob's list?\n\nNothing changes on " .. name .. " itself: it keeps this computer's key until you take it out there.", "Machines")
+if not (yes == true or yes == "true" or yes == "True") then return end
+local out = (Vml("Shell", Vml("RunScript", "Bob", '--machine-remove "' .. name .. '"') .. " 2>&1") or ""):gsub("%s+$", "")
+if out:find("FAILED") then Vml("SetProperty", "mcSays", "Text", (out:gsub("^FAILED: ", ""))) return end
+Vml("SetSetting", "mc_pick", "")
+Vml("SetSetting", "mc_changed", "1")
+Vml("RunScript", "McCheck")
+LUA
+
+@Script McSend
+Interpreter=lua
+<<LUA
+-- in a terminal of its own: the machine asks for your password there, and you answer ssh, not Bob
+local name = Vml("GetSetting", "mc_pick")
+if name == "" then return end
+local run = Vml("RunScript", "Bob", '--send-key "' .. name .. '"') .. '; echo; read -n1 -rsp "Press a key to close this window."'
+local file = os.getenv("HOME") .. "/.cache/bob/send-key.sh"
+Vml("Shell", 'mkdir -p "$HOME/.cache/bob"')
+local f = io.open(file, "w")
+f:write("#!/bin/bash\n" .. run .. "\n")
+f:close()
+local out = Vml("Shell", 'chmod +x "' .. file .. '"; for t in gnome-terminal ptyxis kgx konsole xfce4-terminal x-terminal-emulator xterm; do ' ..
+    'command -v $t >/dev/null || continue; case $t in gnome-terminal|ptyxis|kgx) $t -- "' .. file .. '" >/dev/null 2>&1 & ;; *) $t -e "' .. file .. '" >/dev/null 2>&1 & ;; esac; echo $t; break; done') or ""
+if out:gsub("%s", "") == "" then
+    Vml("ClipboardSet", run)
+    Vml("SetProperty", "mcSays", "Text", "No terminal program found: the command is on the clipboard, paste it in one.")
+else
+    Vml("SetProperty", "mcSays", "Text", "In the terminal: your password on " .. name .. ", once. Then Check again.")
+end
+LUA
+
+@Script McMake
+Interpreter=lua
+<<LUA
+Vml("Shell", Vml("RunScript", "Bob", "--key --make") .. " >/dev/null 2>&1")
+Vml("RunScript", "McKey")
+Vml("SetProperty", "mcSays", "Text", "Made: ~/.ssh/id_ed25519 (and .pub, the half shown here).")
+LUA
+
+@Script McCopy
+Interpreter=lua
+<<LUA
+Vml("ClipboardSet", Vml("GetSetting", "mc_key"))
+Vml("SetProperty", "mcSays", "Text", "Key copied: it goes on a line of its own in ~/.ssh/authorized_keys there.")
+LUA
+
+@Script McWin
+Interpreter=lua
+<<LUA
+-- for a Windows PC Bob cannot reach with a password: one line to paste in PowerShell there (as that PC's user)
+local k = Vml("GetSetting", "mc_key")
+Vml("ClipboardSet", "$k='" .. k .. "'; if (([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) " ..
+    "{ $f=\"$env:ProgramData\\ssh\\administrators_authorized_keys\"; Add-Content $f $k -Encoding ascii; icacls $f /inheritance:r /grant '*S-1-5-32-544:F' /grant '*S-1-5-18:F' } " ..
+    "else { New-Item -ItemType Directory -Force \"$env:USERPROFILE\\.ssh\" | Out-Null; Add-Content \"$env:USERPROFILE\\.ssh\\authorized_keys\" $k -Encoding ascii }")
+Vml("SetProperty", "mcSays", "Text", "Copied: paste it in PowerShell on that PC (as administrator, if its user is one).")
+LUA
+
+@Script McClose
+Interpreter=lua
+<<LUA
+-- back in Bob the cards follow the list, if it changed
+local json = require("dkjson")
+local changed = Vml("GetSetting", "mc_changed") == "1"
+Vml("SetSetting", "mc_changed", "")
+for i = 1, tonumber(Vml("GetSetting", "bob_n")) or 0 do
+    if Vml("GetSetting", "bob_run_" .. i) == "1" then changed = false end      -- (a build going: its card stays as it is)
+end
+if changed then
+    for i, pr in ipairs(json.decode(Vml("GetSetting", "bob_projects")) or {}) do
+        if pr.config == Vml("GetSetting", "bob_config") then Vml("RunScript", "ShowProject", tostring(i)) break end
+    end
+end
+Vml("CloseSelf")
+LUA
