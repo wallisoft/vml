@@ -22,16 +22,13 @@ The key shown is the public half: safe to show and to paste. The private half st
 
 The list is kept in `~/.config/bob/machines.vml` (`@Machine a8`, `Host=a8`, `OS=windows`), should you want it as text. A recipe's build says which machine with `Machine=a8`.
 
-## Install on my machines
+## Auto install releases
 
-A recipe can end with:
+Tick **Auto install releases** (beside Stop, on any project with a GitHub release) and a release that goes green is then put on your machines, on the same card and in the same log. Each machine fetches the installer from the GitHub release itself (the `.deb`, or `Setup.exe`), checks it against the checksum GitHub holds, installs it, and starts the program again if it was running. One that is asleep is passed over and named; one that has the version already is left alone.
 
-```
-@Build Install
-Kind=install
-```
+**Configure…** opens the Machines screen: untick **Releases go on this machine** for any that should be left out (`Install=no` in the file).
 
-Its card puts the released version on every machine in the list (or `Machines=here, slim`). Each machine fetches the installer from the GitHub release itself (the `.deb`, or `Setup.exe`), checks it against the checksum GitHub holds, installs it, and starts the program again if it was running. A machine that is asleep is passed over, one that has the version already is left alone, and the log says which was which. It is not part of Build all: press it after a release.
+By hand, any time: `python3 tools/bob/run.py --config path/to/recipe.vml --install`. A recipe can also have it as a card of its own (`@Build Install`, `Kind=install`, and `Machines=` to say which).
 
 ## Step 1: A Windows PC
 

@@ -36,7 +36,3 @@ Kind=github
 Tag=gmen-v{version}
 Assets=Linux, Windows
 AssetsRepo=wallisoft/vml
-
-# the released version, on every machine in Bob's Machines: fetched from the release, checked, installed, started again
-@Build Install
-Kind=install

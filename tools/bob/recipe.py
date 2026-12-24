@@ -247,4 +247,6 @@ def machines_to_vml(ms):
         if m.get("host"):
             out.append(f"Host={m['host']}")
         out.append(f"OS={m.get('os', 'linux')}")
+        if str(m.get("install", "")).lower() == "no":        # (releases are not put on this one)
+            out.append("Install=no")
     return "\n".join(out) + "\n"

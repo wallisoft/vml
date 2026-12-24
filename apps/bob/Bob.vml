@@ -150,11 +150,34 @@ Content=Stop
 IsEnabled=false
 OnClick=Stop
 
+@CheckBox chkAuto
+Parent=c
+Canvas.Left=296
+Canvas.Top=284
+Width=186
+Height=22
+IsVisible=false
+Content=Auto install releases
+ToolTip=After a release goes green: put it on your machines. Each fetches the installer from the release, checks it against GitHub's checksum, installs it, and starts the program again if it was running
+OnClick=AutoTick
+
+@Button btnAuto
+Parent=c
+Canvas.Left=484
+Canvas.Top=280
+Width=92
+Height=26
+FontSize=11
+IsVisible=false
+Content=Configure…
+ToolTip=Which machines releases go on, and who lets this computer in
+OnClick=Machines
+
 @CheckBox chkInstall
 Parent=c
 Canvas.Left=296
-Canvas.Top=272
-Width=220
+Canvas.Top=262
+Width=186
 Height=24
 IsChecked=true
 Content=Install it on this computer
@@ -651,6 +674,11 @@ for i, b in ipairs(builds) do
     if when ~= "" then Vml("SetProperty", "stage" .. i, "Text", "Last built " .. when) end
 end
 Vml("SetProperty", "chkInstall", "IsVisible", install and "true" or "false")
+local rel = false                                       -- (a project with a release can have it put on your machines)
+for _, b in ipairs(builds) do if b.kind == "github" then rel = true end end
+Vml("SetProperty", "chkAuto", "IsVisible", rel and "true" or "false")
+Vml("SetProperty", "btnAuto", "IsVisible", rel and "true" or "false")
+Vml("SetProperty", "chkAuto", "IsChecked", Vml("GetPreference", "bob_auto", "") == "1" and "true" or "false")
 Vml("RunScript", "Busy")
 Vml("RunScript", "Ping")
 Vml("SetProperty", "StatusBar", "Text", (info.name or project.name) .. ": " .. #builds .. " build" .. (#builds == 1 and "" or "s"))
@@ -723,7 +751,12 @@ Vml("SetSetting", "bob_stopping", "")
 Vml("SetSetting", "bob_said_" .. i, "")
 Vml("SetSetting", "bob_run_" .. i, "1")
 local args = '--config "' .. Vml("GetSetting", "bob_config") .. '" --build "' .. Vml("GetSetting", "bob_bname_" .. i) .. '"' .. (edge and " --edge" or (install and "" or " --no-install"))
-local cmd = 'mkdir -p "$HOME/.cache/bob/logs" && set -o pipefail && ' .. Vml("RunScript", "Bob", args) .. ' 2>&1 | tee "' .. log .. '"'
+local run = Vml("RunScript", "Bob", args)
+-- a release, with Auto install ticked: once it is green, onto your machines (same card, same log)
+if Vml("GetSetting", "bob_kind_" .. i) == "github" and not edge and Vml("GetProperty", "chkAuto", "IsChecked") == "true" then
+    run = "{ " .. run .. " && " .. Vml("RunScript", "Bob", '--config "' .. Vml("GetSetting", "bob_config") .. '" --install') .. "; }"
+end
+local cmd = 'mkdir -p "$HOME/.cache/bob/logs" && set -o pipefail && ' .. run .. ' 2>&1 | tee "' .. log .. '"'
 local pid = Vml("RunProcess", cmd, "log" .. i, "Done" .. i)
 Vml("SetSetting", "bob_pid_" .. i, pid or "")
 Vml("RunScript", "Busy")
@@ -1003,6 +1036,12 @@ local repo = Vml("RunScript", "Repo")
 local r = Vml("PromptDialog", "Set up", "Where's the repo? (the folder with tools/bob/ in it)", repo)
 if r and r ~= "" and r ~= repo then Vml("SetPreference", "bob_repo", r) end
 Vml("RunScript", "Opened")
+LUA
+
+@Script AutoTick
+Interpreter=lua
+<<LUA
+Vml("SetPreference", "bob_auto", Vml("GetProperty", "chkAuto", "IsChecked") == "true" and "1" or "")
 LUA
 
 @Script Machines

@@ -1066,7 +1066,8 @@ def ssh_try(host, command, timeout=14, stdin=None):
 def machine_check(name, m):
     """What Bob can do on a machine, found by asking it: does the key get in, which OS is it really, can it install
     (sudo without a password, on Linux), is anyone signed in at its desktop (to start a program there)."""
-    r = {"name": name, "host": m.get("host") or "", "os": m.get("os") or "linux", "reach": "here", "sudo": False, "desk": False}
+    r = {"name": name, "host": m.get("host") or "", "os": m.get("os") or "linux", "reach": "here", "sudo": False, "desk": False,
+         "install": str(m.get("install", "")).lower() != "no"}
     if is_here(m):
         r["sudo"] = subprocess.call(["sudo", "-n", "true"], stderr=subprocess.DEVNULL) == 0 if r["os"] != "windows" else True
         r["desk"] = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) or r["os"] == "windows"
@@ -1098,7 +1099,7 @@ def machines_check():
         return list(ex.map(lambda kv: machine_check(*kv), ms.items()))
 
 
-def machine_set(name, host, os_name):
+def machine_set(name, host, os_name, install=""):
     name = re.sub(r"[^A-Za-z0-9_.-]", "", name or "")
     if not name:
         fail("a machine needs a name (letters and numbers)")
@@ -1107,6 +1108,8 @@ def machine_set(name, host, os_name):
         ms[name] = {"os": os_name or ms.get(name, {}).get("os") or "linux"}
     else:
         ms[name] = {"host": host.strip(), "os": os_name or "linux"}
+    if install == "no":
+        ms[name]["install"] = "no"
     MACHINES.write_text(vmlrecipe.machines_to_vml(ms), encoding="utf-8")
 
 
@@ -1243,7 +1246,8 @@ def install_on(cfg_path, cfg, build):
     pick = {"linux": next((n for n in files if n.endswith(".deb")), None),
             "windows": next((n for n in files if n.lower().endswith("setup.exe")), None)}
     ms = machines()
-    names = build.get("machines") or list(ms)
+    names = build.get("machines") or [n for n in ms if str(ms[n].get("install", "")).lower() != "no"]
+    asleep = []
     good, bad = 0, []
     for name in names:
         m = ms.get(name)
@@ -1286,9 +1290,14 @@ def install_on(cfg_path, cfg, build):
         print(f"  {name}: {say}", flush=True)
         if p.returncode == 0:
             good += 1
+        elif p.returncode == 255 and build.get("auto"):      # (after a release: one that's asleep is no failure of the release)
+            asleep.append(name)
         else:
             bad.append(name)
     s = int(time.time() - STARTED)
+    if asleep:
+        names = [n for n in names if n not in asleep]
+        print(f"  not reached, so not done: {', '.join(asleep)} (Bob's Machines says why)", flush=True)
     if bad:
         fail(f"{good} of {len(names)} done; not {', '.join(bad)} ({s}s)")
     step(f"Done in {s // 60}m {s % 60:02d}s: {cfg.get('name')} {version} is on {', '.join(names)}")
@@ -1336,6 +1345,8 @@ def main():
     ap.add_argument("--machine-set", metavar="NAME", help="add or change a machine (with --host and --os)")
     ap.add_argument("--host", default="", help="(--machine-set: its name in ~/.ssh/config, or user@address)")
     ap.add_argument("--os", default="", help="(--machine-set: linux or windows)")
+    ap.add_argument("--installs", default="", help="(--machine-set: no = releases are not put on this machine)")
+    ap.add_argument("--install", action="store_true", help="put the project's released version on the machines (those not marked Install=no): what Bob's Auto install does after a release")
     ap.add_argument("--machine-remove", metavar="NAME", help="take a machine off the list")
     ap.add_argument("--key", action="store_true", help="this computer's public SSH key, as JSON (--make: made if there is none)")
     ap.add_argument("--make", action="store_true")
@@ -1362,7 +1373,7 @@ def main():
         print(json.dumps(machines_check()))
         return
     if a.machine_set:
-        machine_set(a.machine_set, a.host, a.os)
+        machine_set(a.machine_set, a.host, a.os, a.installs)
         return
     if a.machine_remove:
         machine_remove(a.machine_remove)
@@ -1419,6 +1430,9 @@ def main():
                         "out": os.path.expanduser(b["results"]) if b.get("results") and b.get("kind") == "script" else str(out_dir(cfg, b))})
         print(json.dumps({"name": cfg.get("name"), "version": version_of(cfg_path, cfg), "builds": out,
                           "machines_file": str(MACHINES)}))
+        return
+    if a.install:
+        install_on(cfg_path, cfg, {"name": "Install", "kind": "install", "auto": True})
         return
     build = next((b for b in cfg.get("builds") or [] if b["name"] == a.build), None)
     if build is None:

@@ -12,9 +12,9 @@
 @Window Machines
 Title=Machines
 Width=760
-Height=560
+Height=594
 MinWidth=700
-MinHeight=520
+MinHeight=554
 BorderBrush=#1F2937
 BorderThickness=2
 OnOpened=McOpened
@@ -129,10 +129,20 @@ Content=New
 Anchor=Bottom,Right
 OnClick=McNew
 
+@CheckBox mcInst
+Parent=mc
+Canvas.Left=64
+Canvas.Top=288
+Width=420
+Height=22
+IsChecked=true
+Content=Releases go on this machine (Bob's Auto install)
+Anchor=Bottom,Left
+
 @Button mcCheck
 Parent=mc
 Canvas.Left=12
-Canvas.Top=290
+Canvas.Top=324
 Width=120
 Height=30
 Content=Check again
@@ -142,7 +152,7 @@ OnClick=McCheck
 @Button mcSend
 Parent=mc
 Canvas.Left=140
-Canvas.Top=290
+Canvas.Top=324
 Width=120
 Height=30
 Content=Send key…
@@ -153,7 +163,7 @@ ToolTip=Give this machine this computer's key: a terminal opens, and it asks for
 @Button mcRemove
 Parent=mc
 Canvas.Left=268
-Canvas.Top=290
+Canvas.Top=324
 Width=100
 Height=30
 Content=Remove…
@@ -163,7 +173,7 @@ OnClick=McRemove
 @TextBlock mcSays
 Parent=mc
 Canvas.Left=380
-Canvas.Top=296
+Canvas.Top=330
 Width=368
 Height=20
 Foreground=#374151
@@ -173,7 +183,7 @@ Anchor=Bottom,Left,Right
 @TextBlock mcLKey
 Parent=mc
 Canvas.Left=12
-Canvas.Top=338
+Canvas.Top=372
 Width=736
 Height=20
 FontWeight=Bold
@@ -183,7 +193,7 @@ Anchor=Bottom,Left,Right
 @TextBlock mcKeyWhat
 Parent=mc
 Canvas.Left=12
-Canvas.Top=358
+Canvas.Top=392
 Width=736
 Height=34
 FontSize=11
@@ -195,7 +205,7 @@ Text=The public half, safe to show and to paste: a machine that holds it lets th
 @TextBox mcKey
 Parent=mc
 Canvas.Left=12
-Canvas.Top=396
+Canvas.Top=430
 Width=736
 Height=58
 IsReadOnly=true
@@ -208,7 +218,7 @@ Anchor=Bottom,Left,Right
 @Button mcCopy
 Parent=mc
 Canvas.Left=12
-Canvas.Top=462
+Canvas.Top=496
 Width=120
 Height=30
 Content=Copy the key
@@ -218,7 +228,7 @@ OnClick=McCopy
 @Button mcMake
 Parent=mc
 Canvas.Left=140
-Canvas.Top=462
+Canvas.Top=496
 Width=120
 Height=30
 Content=Make a key
@@ -229,7 +239,7 @@ IsVisible=false
 @Button mcWin
 Parent=mc
 Canvas.Left=268
-Canvas.Top=462
+Canvas.Top=496
 Width=230
 Height=30
 Content=Copy a Windows command for it
@@ -240,7 +250,7 @@ ToolTip=For a Windows PC that has no password login over SSH: paste this in Powe
 @Button mcClose
 Parent=mc
 Canvas.Left=648
-Canvas.Top=462
+Canvas.Top=496
 Width=100
 Height=30
 Content=Close
@@ -298,7 +308,8 @@ local rows, sel, lame = {}, 0, 0
 for i, m in ipairs(ms) do
     local mark = (m.reach == "ok" or m.reach == "here") and "✓" or "✗"
     if mark == "✗" then lame = lame + 1 end
-    local row = mark .. " " .. m.name .. string.rep(" ", math.max(1, 10 - #m.name)) .. m.os .. string.rep(" ", 9 - #m.os) .. (m.says or "")
+    local row = mark .. " " .. m.name .. string.rep(" ", math.max(1, 10 - #m.name)) .. m.os .. string.rep(" ", 9 - #m.os) .. (m.says or "") ..
+        (m.install == false and " · no releases" or "")
     rows[#rows + 1] = (row:gsub(",", ";"))                  -- (the list's items are split at commas)
     if m.name == keep then sel = i - 1 end
 end
@@ -322,6 +333,7 @@ Vml("SetSetting", "mc_pick", m.name)
 Vml("SetProperty", "mcName", "Text", m.name)
 Vml("SetProperty", "mcHost", "Text", m.host or "")
 Vml("SetProperty", "mcOs", "SelectedIndex", m.os == "windows" and "1" or "0")
+Vml("SetProperty", "mcInst", "IsChecked", m.install == false and "false" or "true")
 local here = m.reach == "here"
 Vml("SetProperty", "mcHost", "IsEnabled", here and "false" or "true")
 Vml("SetProperty", "mcSend", "IsEnabled", (here or m.reach == "ok") and "false" or "true")
@@ -349,7 +361,8 @@ local osn = Vml("GetProperty", "mcOs", "SelectedIndex") == "1" and "windows" or 
 if name == "" then Vml("SetProperty", "mcSays", "Text", "It needs a name.") return end
 if name ~= "here" and host == "" then Vml("SetProperty", "mcSays", "Text", "It needs a host: user@address, or a name from ~/.ssh/config.") return end
 local was = Vml("GetSetting", "mc_pick")
-local out = Vml("Shell", Vml("RunScript", "Bob", '--machine-set "' .. name .. '" --host "' .. host .. '" --os ' .. osn) .. " 2>&1") or ""
+local out = Vml("Shell", Vml("RunScript", "Bob", '--machine-set "' .. name .. '" --host "' .. host .. '" --os ' .. osn ..
+    (Vml("GetProperty", "mcInst", "IsChecked") == "true" and "" or " --installs no")) .. " 2>&1") or ""
 if out:find("FAILED") then Vml("SetProperty", "mcSays", "Text", (out:gsub("%s+$", ""))) return end
 if was ~= "" and was ~= name and was ~= "here" then          -- renamed: the old name goes (unless a recipe builds on it)
     Vml("Shell", Vml("RunScript", "Bob", '--machine-remove "' .. was .. '"') .. " 2>&1")
