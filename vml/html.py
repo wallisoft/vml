@@ -1209,6 +1209,10 @@ const commands = {
     else if (prop === "Text" || prop === "Content" || prop === "Header") setText(e, value);
     else if (css[prop]) e.style[css[prop]] = value;
     else if (prop === "FontSize") e.style.fontSize = value + "px";
+    // (the shape and edge of a thing, changed while it runs: a tile made round, a ring put round the winner)
+    else if (prop === "CornerRadius") e.style.borderRadius = (parseInt(String(value).split(",")[0], 10) || 0) + "px";
+    else if (prop === "BorderBrush") { e.style.borderColor = value; e.style.borderStyle = "solid"; }
+    else if (prop === "BorderThickness") { e.style.borderWidth = (parseInt(String(value).split(",")[0], 10) || 0) + "px"; e.style.borderStyle = "solid"; }
     else if (prop === "FontWeight") e.style.fontWeight = String({"Thin": 100, "ExtraLight": 200, "Light": 300, "Normal": 400, "Medium": 500, "SemiBold": 600, "Bold": 700, "ExtraBold": 800, "Black": 900}[value] || value || 400);
     else if (prop === "FontFamily") e.style.fontFamily = value;
     else if (prop === "IsVisible" && e.matches(".vtabp")) {             // a page shown or not: its tab with it
