@@ -576,7 +576,7 @@ class Page:
         data = {"form": win[3], "names": self.names, "scripts": scripts, "onOpened": wp.get("OnOpened", ""),
                 "onKeyDown": wp.get("OnKeyDown", ""), "onKeyUp": wp.get("OnKeyUp", ""),
                 "design": [int(num(wp.get("Width"), 0)), int(num(wp.get("Height"), 0))],     # the size it was drawn at
-                "fit": str(wp.get("PhoneFit") or "Fit"), "webFit": str(wp.get("WebFit") or "Window"), "linkPass": self.link_pass(wp, scripts), "webAddress": str(wp.get("WebAddress") or ""),
+                "fit": str(wp.get("PhoneFit") or "Fit"), "turn": str(wp.get("PhoneTurn") or "Any"), "webFit": str(wp.get("WebFit") or "Window"), "linkPass": self.link_pass(wp, scripts), "webAddress": str(wp.get("WebAddress") or ""),
                 "modules": self.modules, "project": self.project_name, "sources": self.sources(),
                 "data": self.with_data, "databases": self.databases() if self.with_data else {}, "mainDb": main,
                 "sqljs": SQLJS, "named": list(self.project.databases) if self.project is not None else [],
@@ -1367,6 +1367,14 @@ const commands = {
     return a.download;
   },
   Vibrate(ms = "200") { const n = Math.max(1, Number(ms) || 200); if (DEV) DEV.vibrate(n); else if (navigator.vibrate) navigator.vibrate(n); return ""; },
+  // PhoneTurn(which): Portrait, Landscape, or Any (it turns with the phone). PhoneTurn= on the Window sets it at the start.
+  PhoneTurn(which = "Any") {
+    const w = String(which).toLowerCase();
+    if (DEV && DEV.turn) DEV.turn(w);
+    else if (screen.orientation && screen.orientation.lock && w !== "any") screen.orientation.lock(w).catch(() => {});
+    else if (screen.orientation && screen.orientation.unlock && w === "any") { try { screen.orientation.unlock(); } catch (e) {} }
+    return "";
+  },
   KeepAwake(on = "true") {
     const yes = !/^(false|0|no|)$/i.test(on);
     if (DEV) DEV.keepAwake(yes);
@@ -3044,6 +3052,7 @@ function wire() {
     ta.addEventListener("input", () => mdDraw(pv, ta.value));
   });
   appBar();
+  if (VML.turn && VML.turn !== "Any") commands.PhoneTurn(VML.turn);   // (PhoneTurn= on the Window: held one way up)
   fitScreen();
   offerApp();
   document.querySelectorAll(".pbar").forEach(drawBar);

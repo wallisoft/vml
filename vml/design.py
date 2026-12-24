@@ -907,6 +907,7 @@ register(ControlType("DesignSurface", make_surface, container=True, add_child=su
           # about the app the form is: kept in its @Window, used when it goes to the web, a phone or an Android app
           Prop("FormVersion", "text", "App"), Prop("FormIcon", "text", "App"), Prop("FormWebAddress", "text", "App"),
           Prop("FormPhoneFit", "choice", "App", options=("", "Fit", "Width", "None")),
+          Prop("FormPhoneTurn", "choice", "App", options=("", "Any", "Portrait", "Landscape")),
           Prop("FormWebFit", "choice", "App", options=("", "Window", "Fill")),
           Prop("FormAndroidPackage", "text", "App"), Prop("FormAndroidKey", "text", "App"),
           Prop("GridSize", "number", "Behaviour", default="8", apply=set_grid),

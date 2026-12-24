@@ -2474,7 +2474,7 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
 
     # What a form says about the app it is, in its @Window, and the designer's name for each: read when a form is
     # opened and written back when it is saved, so a form keeps its version, picture and the rest through the designer.
-    APP_KEYS = (("Version", "FormVersion"), ("Icon", "FormIcon"), ("WebAddress", "FormWebAddress"), ("PhoneFit", "FormPhoneFit"), ("WebFit", "FormWebFit"),
+    APP_KEYS = (("Version", "FormVersion"), ("Icon", "FormIcon"), ("WebAddress", "FormWebAddress"), ("PhoneFit", "FormPhoneFit"), ("PhoneTurn", "FormPhoneTurn"), ("WebFit", "FormWebFit"),
                 ("AndroidPackage", "FormAndroidPackage"), ("AndroidKey", "FormAndroidKey"))
 
     def cmd_ExportVml(self, surface, path):
@@ -3687,6 +3687,12 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
 
     def cmd_Vibrate(self, milliseconds=200):
         """Buzz the phone. Nothing happens on a computer."""
+        return ""
+
+    def cmd_PhoneTurn(self, which="Any"):
+        """Which way up the phone app is shown: "Portrait" (upright, however the phone is held), "Landscape" (on its
+        side) or "Any" (it turns with the phone, as phones do). The same as PhoneTurn= on the Window, for a script
+        to change as it runs (a settings page, say). Nothing happens on a computer."""
         return ""
 
     def cmd_KeepAwake(self, on="true"):

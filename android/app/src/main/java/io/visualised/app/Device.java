@@ -1081,6 +1081,15 @@ final class Device {
 
     /** Keep the screen on while this app is in front (a timer, a recipe, a checklist on site). */
     @JavascriptInterface
+    public void turn(final String which) {
+        // Which way up the app is shown: held upright, held on its side (either way round), or turning with the phone.
+        final int how = "portrait".equals(which) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                : "landscape".equals(which) ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+        activity.runOnUiThread(() -> activity.setRequestedOrientation(how));
+    }
+
+    @JavascriptInterface
     public void keepAwake(boolean on) {
         activity.runOnUiThread(() -> {
             if (on) {
