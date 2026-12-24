@@ -9,7 +9,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.6
+Version=0.7
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -141,63 +141,75 @@ Parent=c
 Canvas.Left=20
 Canvas.Top=128
 Width=430
-Height=90
+Height=74
 IsVisible=false
 TextWrapping=Wrap
 FontSize=12
 Foreground=#D1D5DB
-Text=Off unless you switch it on here. On, an AI assistant you give your link to can start the items on the menu below and nothing else: not your own menu, no commands of its own, none of your files. A line with ? in front waits for your yes on this screen each time. All it does is listed below as it happens.
+Text=Off unless you switch it on here. On, an AI assistant you give your link to can start what is on the menus you tick below, and nothing else. A menu marked ? waits for your yes on this screen each time. All it does is listed below as it happens.
 
 @CheckBox chkAsst
 Parent=c
 Canvas.Left=20
-Canvas.Top=222
+Canvas.Top=204
 Width=430
 Height=26
 IsVisible=false
 Foreground=#FDE68A
-Content=On: an assistant with my link may use the menu below
+Content=On: an assistant with my link may use the menus ticked below
 OnClick=AsstSwitch
 
 @TextBlock lblA3
 Parent=c
 Canvas.Left=20
-Canvas.Top=252
+Canvas.Top=232
 Width=430
-Height=32
+Height=34
 IsVisible=false
 TextWrapping=Wrap
 FontSize=12
 Foreground=#8B8A99
-Text=Its menu, one per line:  Label = command.  With ? in front, it has to wait for your yes:  ? Label = command
+Text=Your menus (made on the main page). Double-click one to change it:  ✓ it may start these,  ? it waits for my yes,  – not for it.
 
-@TextBox txtAsst
+@ListBox lstAsstMenus
 Parent=c
 Canvas.Left=20
-Canvas.Top=286
+Canvas.Top=268
 Width=430
-Height=96
+Height=86
 IsVisible=false
 FontSize=13
-AcceptsReturn=true
-TextWrapping=NoWrap
-Text=
+ItemTrigger=DoubleClick
+OnDoubleClick=AsstPick
 
-@Button btnAsstSave
+@CheckBox chkShell
 Parent=c
 Canvas.Left=20
-Canvas.Top=390
-Width=138
-Height=32
+Canvas.Top=360
+Width=430
+Height=24
 IsVisible=false
-Content=Save its menu
-OnClick=AsstSave
+Foreground=#F87171
+Content=Full control: it may also run any command, as me (a shell)
+OnClick=AsstShell
+
+@CheckBox chkShow
+Parent=c
+Canvas.Left=20
+Canvas.Top=386
+Width=430
+Height=24
+IsVisible=false
+Foreground=#D1D5DB
+IsChecked=true
+Content=Open this page when it starts running commands
+OnClick=AsstShow
 
 @Button btnAsstCopy
 Parent=c
-Canvas.Left=166
-Canvas.Top=390
-Width=138
+Canvas.Left=20
+Canvas.Top=416
+Width=210
 Height=32
 IsVisible=false
 Content=Copy its link
@@ -205,9 +217,9 @@ OnClick=AsstCopy
 
 @Button btnAsstNew
 Parent=c
-Canvas.Left=312
-Canvas.Top=390
-Width=138
+Canvas.Left=240
+Canvas.Top=416
+Width=210
 Height=32
 IsVisible=false
 Content=New link…
@@ -216,7 +228,7 @@ OnClick=AsstNew
 @TextBlock lblA4
 Parent=c
 Canvas.Left=20
-Canvas.Top=430
+Canvas.Top=454
 Width=430
 Height=18
 IsVisible=false
@@ -227,9 +239,9 @@ Text=What it has done:
 @ListBox lstAct
 Parent=c
 Canvas.Left=20
-Canvas.Top=450
+Canvas.Top=474
 Width=430
-Height=120
+Height=96
 IsVisible=false
 FontSize=12
 
@@ -405,7 +417,9 @@ end
 
 function Gmen.Save(text)
   Vml("FileWrite", Gmen.FILE, text)
-  return Gmen.Render(text)
+  local n = Gmen.Render(text)
+  Gmen.AsstWrite()                                           -- (an assistant's menus follow yours)
+  return n
 end
 
 -- ---- an assistant's access. Off unless switched on in the window; then a part of gmen itself (this same program,
@@ -413,8 +427,8 @@ end
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
 Gmen.MINE = { "lstMenu", "btnRun", "chkBoot", "lblEdit", "txtItems", "btnSave", "btnAgents" }
-Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "txtAsst", "btnAsstSave", "btnAsstCopy", "btnAsstNew", "lblA4",
-                "lstAct", "btnAsstBack", "btnAsstStop" }
+Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew",
+                "lblA4", "lstAct", "btnAsstBack", "btnAsstStop" }
 Gmen.Hint, Gmen.Trim = hint, trim
 function Gmen.Page(theirs)
   for _, n in ipairs(Gmen.MINE) do Vml("SetControlVisible", n, theirs and "false" or "true") end
@@ -445,7 +459,54 @@ function Gmen.LinkGot()
   if link:sub(1, 4) == "http" then return link end
   return nil, (link:gsub("^ERROR%s*", ""))
 end
-if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" then Gmen.AsstStart() end   -- (as it was left)
+-- Which of your menus an assistant may use. The menus themselves are made on the main page and nowhere else: the
+-- top level ("Main menu") and each submenu. Here each is ticked (it may start these), marked ? (it waits for your
+-- yes), or left out. What the answering part reads, assistant.menu, is written from that, never by hand.
+function Gmen.AsstMenus()
+  local names, count, seen = {}, {}, {}
+  for _, it in ipairs(Gmen.Parse(Gmen.Text or "")) do
+    if not it.sep then
+      local m = it.group or "Main menu"
+      if not seen[m] then seen[m] = true; names[#names + 1] = m end
+      count[m] = (count[m] or 0) + 1
+    end
+  end
+  return names, count
+end
+function Gmen.AsstChoice()
+  local c = {}
+  for line in ((Vml("GetSetting", "gmen.assistant.menus") or "") .. "\n"):gmatch("(.-)\n") do
+    local n, how = line:match("^(.*)=(%a+)$")
+    if n and (how == "allow" or how == "ask") then c[n] = how end
+  end
+  return c
+end
+function Gmen.AsstWrite()
+  local c = Gmen.AsstChoice()
+  local out = { "# Written by gmen from the menus ticked on its Assistants page. Anything changed here is written over." }
+  for _, it in ipairs(Gmen.Parse(Gmen.Text or "")) do
+    if not it.sep then
+      local how = c[it.group or "Main menu"]
+      if how then
+        out[#out + 1] = (how == "ask" and "? " or "") .. (it.group and (it.group .. " > ") or "") .. it.label .. " = " .. it.cmd
+      end
+    end
+  end
+  Vml("FileWrite", Gmen.AMENU, table.concat(out, "\n") .. "\n")
+  return #out - 1
+end
+function Gmen.AsstList()
+  local names, count = Gmen.AsstMenus()
+  local c = Gmen.AsstChoice()
+  Gmen.AsstNames = names
+  Vml("ClearItems", "lstAsstMenus")
+  for _, n in ipairs(names) do
+    local how = c[n]
+    Vml("AddItem", "lstAsstMenus", (how == "allow" and "✓    " or how == "ask" and "?    " or "–    ") .. n .. "   (" .. count[n] ..
+      (count[n] == 1 and " item)" or " items)") .. (how == "allow" and "   it may start these" or how == "ask" and "   it waits for my yes" or ""))
+  end
+end
+Gmen.shellOn = Vml("GetSetting", "gmen.assistant.shell") == "on"
 
 -- first run: the menu from the older gmen if there is one, else a few things every machine has
 local text = Vml("FileRead", Gmen.FILE) or ""
@@ -461,6 +522,9 @@ if trim(text) == "" then
   Vml("FileWrite", Gmen.FILE, text)
 end
 Vml("SetProperty", "txtItems", "Text", text)
+Gmen.Text = text
+Gmen.AsstWrite()
+if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" then Gmen.AsstStart() end   -- (as it was left)
 Gmen.Render(text)
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
@@ -506,6 +570,7 @@ Interpreter=lua
 local what = (args or {})[1] or ""
 if what == "open" or what == "Open gmen" then
   Vml("ShowForm", "Gmen")
+  if what == "open" and Gmen.asstOn and Gmen.shellOn then Vml("RunScript", "AsstPage") end   -- (it is at work: show what it does)
 elseif what == "Stop assistant access" then
   Vml("RunScript", "AsstOff")
 elseif what == "Exit" then
@@ -552,17 +617,14 @@ LUA
 @Script AsstPage
 Interpreter=lua
 <<LUA
-local text = Vml("FileRead", Gmen.AMENU) or ""
-if Gmen.Trim(text) == "" then
-  text = "# What an assistant with your link may start. Nothing else on this computer is open to it.\n" ..
-    (Gmen.WIN and "Browser = cmd /c start https://visualised.io\n? Files = explorer ."
-              or "Browser = xdg-open https://visualised.io\n? Files = xdg-open .")
-end
-Vml("SetProperty", "txtAsst", "Text", text)
+Gmen.AsstList()
 Vml("SetProperty", "chkAsst", "IsChecked", Gmen.asstOn and "true" or "false")
+Vml("SetProperty", "chkShell", "IsChecked", Gmen.shellOn and "true" or "false")
+Vml("SetProperty", "chkShow", "IsChecked", Vml("GetSetting", "gmen.assistant.show") == "off" and "false" or "true")
 Gmen.Page(true)
 Gmen.Hint(Gmen.SELF == "" and "Assistant access needs gmen as installed (this one was started from its source file)."
-          or Gmen.asstOn and "Assistant access is ON." or "Assistant access is off: nothing outside this computer can reach gmen.")
+          or Gmen.asstOn and (Gmen.shellOn and "Assistant access is ON, with full control." or "Assistant access is ON.")
+          or "Assistant access is off: nothing outside this computer can reach gmen.")
 LUA
 
 @Script AsstBack
@@ -570,13 +632,6 @@ Interpreter=lua
 <<LUA
 Gmen.Page(false)
 Gmen.Hint("Double-click an item to start it. It is all on the tray icon's menu too.")
-LUA
-
-@Script AsstSave
-Interpreter=lua
-<<LUA
-Vml("FileWrite", Gmen.AMENU, Vml("GetProperty", "txtAsst", "Text") or "")
-Gmen.Hint("Saved. An assistant gets the menu as it now is, from its next ask.")
 LUA
 
 @Script AsstSwitch
@@ -588,14 +643,14 @@ Vml("SetProperty", "chkAsst", "IsChecked", "false")           -- (not on until i
 if Gmen.SELF == "" then return Gmen.Hint("Assistant access needs gmen as installed.") end
 local yes = Vml("ConfirmDialog", "Let an assistant use this menu?\n\n" ..
   "While this is on, an AI assistant that has your link can:\n" ..
-  "   •  see the labels on the menu written for it (not the commands)\n" ..
+  "   •  see the labels of the items on the menus you tick (not their commands)\n" ..
   "   •  start those items, and nothing else\n\n" ..
-  "It cannot see or start your own menu, run commands of its own, or read your files. " ..
-  "An item with ? in front waits for your yes on this screen, each time. Everything it does is listed here as it happens.\n\n" ..
-  "A command on that menu runs as you: put there only what you are happy for it to start.\n\n" ..
+  "It cannot see or start the menus you leave unticked, run commands of its own, or read your files. " ..
+  "A menu marked ? waits for your yes on this screen, each time. Everything it does is listed here as it happens.\n\n" ..
+  "What it starts runs as you: tick only the menus you are happy for it to use.\n\n" ..
   "Switch this off, or exit gmen, and it can do nothing.", "gmen")
 if yes ~= true and yes ~= "true" and yes ~= "True" then return end
-Vml("FileWrite", Gmen.AMENU, Vml("GetProperty", "txtAsst", "Text") or "")     -- what is on show is what it gets
+Gmen.AsstWrite()                                             -- what is ticked is what it gets
 if Gmen.Link(false, "AsstGo") then Gmen.Hint("Getting this computer's own link...") else Gmen.Hint("gmen could not start that part of itself.") end
 LUA
 
@@ -618,6 +673,12 @@ Interpreter=lua
 local was = Gmen.asstOn
 Gmen.AsstStop()
 Vml("SetSetting", "gmen.assistant", "off")
+if Gmen.shellOn and Gmen.SELF ~= "" then                     -- stopping takes full control away with it: on again starts safe
+  Vml("RunProcess", Gmen.SELF .. " --agent --set shell off", "", "", "none")
+  Gmen.shellOn = false
+  Vml("SetSetting", "gmen.assistant.shell", "off")
+  Vml("SetProperty", "chkShell", "IsChecked", "false")
+end
 Vml("SetProperty", "chkAsst", "IsChecked", "false")
 if was then Gmen.Note("switched off, by you") end
 Gmen.Render(Gmen.Text)
@@ -679,4 +740,69 @@ if Gmen.wasOn then Gmen.AsstStart() end
 Gmen.Render(Gmen.Text)
 Vml("ClipboardSet", link)
 Gmen.Hint("New link copied. The old one no longer works.")
+LUA
+
+@Script AsstPick
+Interpreter=lua
+<<LUA
+-- one of your menus, double-clicked: not for it -> it may start these -> it waits for my yes -> not for it
+local i = tonumber(Vml("GetProperty", "lstAsstMenus", "SelectedIndex") or "-1") or -1
+local name = (Gmen.AsstNames or {})[i + 1]
+if not name then return end
+local c = Gmen.AsstChoice()
+c[name] = (c[name] == nil and "allow") or (c[name] == "allow" and "ask") or nil
+local lines = {}
+for _, n in ipairs(Gmen.AsstNames) do if c[n] then lines[#lines + 1] = n .. "=" .. c[n] end end
+Vml("SetSetting", "gmen.assistant.menus", table.concat(lines, "\n"))
+Gmen.AsstList()
+local n = Gmen.AsstWrite()
+Gmen.Hint(name .. (c[name] == "allow" and ": an assistant may start these." or c[name] == "ask" and ": an assistant must wait for your yes."
+          or ": not for an assistant.") .. "  (" .. n .. " in all that it can start)")
+LUA
+
+@Script AsstShell
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkShell", "IsChecked") or "") == "true"
+if Gmen.SELF == "" then Vml("SetProperty", "chkShell", "IsChecked", "false") return Gmen.Hint("Assistant access needs gmen as installed.") end
+if on then
+  Vml("SetProperty", "chkShell", "IsChecked", "false")       -- (not on until it really is)
+  local yes = Vml("ConfirmDialog", "Give an assistant full control?\n\n" ..
+    "With this on, an assistant that has your link can run ANY command on this computer, as you: read, change and " ..
+    "delete your files, install things, use what you are signed in to. Nothing asks you first.\n\n" ..
+    "Switch it on only for an assistant you trust as you would a person sitting at your keyboard, and give the link " ..
+    "to that one alone. Every command it runs is listed here as it happens.\n\n" ..
+    "Untick this, press Stop, or exit gmen, and it stops at once.", "gmen")
+  if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+end
+Gmen.shellWant = on
+Vml("SetProperty", "txtLink", "Text", "")
+if (Vml("RunProcess", Gmen.SELF .. " --agent --set shell " .. (on and "always" or "off"), "txtLink", "AsstShellSet", "none") or "") == "" then
+  Gmen.Hint("gmen could not start that part of itself.")
+end
+LUA
+
+@Script AsstShellSet
+Interpreter=lua
+<<LUA
+local said = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+local on = said == "shell: always"
+if Gmen.shellWant and not on then Gmen.Hint("Full control was not switched on (" .. (said ~= "" and said or "no answer") .. ").") end
+Gmen.shellOn = on
+Vml("SetSetting", "gmen.assistant.shell", on and "on" or "off")
+Vml("SetProperty", "chkShell", "IsChecked", on and "true" or "false")
+Gmen.Note(on and "FULL CONTROL switched on, by you" or "full control switched off, by you")
+if not (Gmen.shellWant and not on) then
+  Gmen.Hint(on and "Full control is ON: an assistant with your link can run any command as you." or "Full control is off: an assistant can only start what is on the ticked menus.")
+end
+LUA
+
+@Script AsstShow
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkShow", "IsChecked") or "") == "true"
+Vml("SetSetting", "gmen.assistant.show", on and "on" or "off")
+if Gmen.SELF ~= "" then Vml("RunProcess", Gmen.SELF .. " --agent --set show " .. (on and "on" or "off"), "", "", "none") end
+Gmen.Hint(on and "This page will open when an assistant starts running commands." or "This page will stay closed; what it does is still listed here.")
 LUA

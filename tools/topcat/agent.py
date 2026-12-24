@@ -304,16 +304,48 @@ def with_parent():
     threading.Thread(target=watch, daemon=True).start()
 
 
+_WOKE = 0.0
+
+
+def wake(live):
+    """Bring gmen's window up on its Assistants page (starting gmen again does that: there is only ever one), when
+    an assistant begins running commands: once, then not again while it keeps at it."""
+    global _WOKE
+    quiet, _WOKE = time.time() - _WOKE > 300, time.time()
+    if live.get("show", True) is False or not quiet:
+        return
+    try:
+        call = json.loads(os.environ.get("GMEN_SHOW") or "[]")
+        if call:
+            subprocess.Popen(call, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             **({} if os.name == "nt" else {"start_new_session": True}))
+    except (OSError, ValueError):
+        pass
+
+
 def answer_gmen(c, job):
     app, command, args = job.get("app", ""), job.get("command", ""), job.get("args") or {}
     nothing_else = "this computer answers for its gmen menu only: it has no shell and no other app to ask"
     try:
+        try:                                                  # full control, and whether to show the page: as the
+            live = json.loads(CONF.read_text(encoding="utf-8"))   # settings say now, not as they said when we started
+        except (OSError, ValueError):
+            live = {}
+        full = live.get("shell") == "always"
         if app == "topcat":
             if command == "hello":
-                return {"machine": c["machine"], "only": "gmen", "apps": ["gmen"], "shell": False,
+                return {"machine": c["machine"], "only": "gmen", "apps": ["gmen"], "shell": full,
                         "os": "windows" if os.name == "nt" else sys.platform}
             if command == "apps":
                 return GMEN_ABOUT
+            if command == "shell" and full:                   # the person switched on full control, in gmen's window
+                wake(live)
+                tell("ran:  " + " ".join(str(args.get("command") or "").split())[:140])
+                return shell({**c, "shell": "always", "level": "ask"}, {**job, "yes": True}, args)
+            if command == "job" and full:
+                return appapi.job(args["job"]) if args.get("job") else appapi.jobs()
+            if command == "shell":
+                return {"error": "full control is not switched on at this computer: only the menus its owner ticked can be used"}
             return {"error": nothing_else}
         if app != "gmen" or command not in ("menus", "menu", "run", "run-ask"):
             return {"error": nothing_else}
@@ -342,6 +374,15 @@ def told(job, result):
         return "could not read the menu: " + str(refused)[:90] if refused else "read the menu"
     if job.get("app") == "topcat" and command in ("hello", "apps"):
         return "asked what it may do here"
+    if job.get("app") == "topcat" and command == "shell" and isinstance(result, dict) and "exit" in result:
+        first = (result.get("out") or result.get("err") or "").strip().splitlines()[:1]
+        return f"        exit {result['exit']}" + (f":  {first[0][:110]}" if first else "")
+    if job.get("app") == "topcat" and command == "shell" and isinstance(result, dict) and result.get("job"):
+        return "        started in the background"
+    if job.get("app") == "topcat" and command == "job" and not refused:
+        return "looked at a background command"
+    if job.get("app") == "topcat" and command == "shell":
+        return "refused a command: " + str(refused)[:100]
     return f"refused {job.get('app', '')} {command}: not on offer here"
 
 
@@ -418,7 +459,7 @@ def run():
     if only:                                                  # (a quick word first: the wait for work below is a long one)
         try:
             post(c, "machines", {}, timeout=15)
-            tell("connected: an assistant with your link can now use the menu you wrote for it")
+            tell("connected: an assistant with your link can now use what you ticked")
             up = True
         except (urllib.error.URLError, OSError, ValueError):
             pass
@@ -428,7 +469,7 @@ def run():
             first, wait = False, 2
             state(c, True)
             if only and up is not True:
-                tell("connected: an assistant with your link can now use the menu you wrote for it")
+                tell("connected: an assistant with your link can now use what you ticked")
                 up = True
             if job.get("id"):
                 say("asked:", job.get("app"), job.get("command"), json.dumps(job.get("args"))[:120])
@@ -563,8 +604,10 @@ def set_value(key, value):
         c["boot"] = boot_id() if c["shell"] == "session" else ""
     elif key == "level":
         c["level"] = value if value in ("look", "do", "ask") else "ask"
+    elif key == "show":                                       # gmen: open its page when an assistant starts running commands
+        c["show"] = value != "off"
     save_conf(c)
-    if c.get("token"):
+    if c.get("token") and not c.get("only"):                  # (gmen's own agent reads its settings afresh each time)
         switch("restart")
     print(f"{key}: {value}")
 

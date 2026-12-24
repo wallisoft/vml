@@ -5,7 +5,8 @@
     gmen --ask TEXT       one yes/no question on this screen (exit 0: yes; 1: no, closed, or a minute went by): how
                           an item marked to ask first gets the person's own yes
 
-The agent is TopCat's (tools/topcat/agent.py: one codebase), held to gmen alone by its settings ("only": "gmen"), with
+The agent is TopCat's (tools/topcat/agent.py: one codebase), held to gmen alone by its settings ("only": "gmen"; a shell only if the person
+switches on full control in gmen's window), with
 its own settings and log (~/.config/gmen/agent.json, ~/.cache/gmen) so that it never meets a TopCat on the same machine.
 Made for tools/bob/appbuild.py (recipe Launcher=)."""
 import json
@@ -43,7 +44,8 @@ def seed():
     except (OSError, ValueError):
         conf = {}
     before = json.dumps(conf, sort_keys=True)
-    conf["only"], conf["shell"], conf["level"] = "gmen", False, "do"      # (always: not for a file to loosen)
+    conf["only"], conf["level"] = "gmen", "do"            # (always: not for a file to loosen)
+    conf.setdefault("shell", False)                       # (full control: only gmen's window switches it on)
     conf.setdefault("hub", HUB)
     conf.setdefault("uuid", uuid.uuid4().hex)
     host = (os.environ.get("COMPUTERNAME") or socket.gethostname().split(".")[0] or "computer").lower()
@@ -66,7 +68,8 @@ def run_agent(args):
     seed()
     os.environ.update({"TOPCAT_CONF": str(CONF), "TOPCAT_CACHE": str(CACHE), "TOPCAT_NAME": "gmen",
                        "TOPCAT_FROZEN": "1" if COMPILED else "", "TOPCAT_EXE": myself()[0],
-                       "GMEN_API": str(worker), "GMEN_ASK": json.dumps(myself() + ["--ask"])})
+                       "GMEN_API": str(worker), "GMEN_ASK": json.dumps(myself() + ["--ask"]),
+                       "GMEN_SHOW": json.dumps(myself())})
     if not COMPILED:
         sys.path.insert(0, str(HERE.parents[1]))
     sys.argv = [str(agent)] + list(args)
