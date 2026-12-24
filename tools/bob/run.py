@@ -50,6 +50,7 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
+GITDIR = REPO           # the repository the recipe in hand lives in: Visualised's own, or another project's (Kato's)
 CLEAN = None            # while a release is being built: a fresh checkout of the very commit, and nothing else
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import recipe as vmlrecipe                                   # noqa: E402  (recipes and machines in VML: recipe.py)
@@ -267,7 +268,7 @@ class MachineLock:
 
 def git(*args, check=True):
     # (never an editor or a question: nobody is there to answer one, and it would wait for ever)
-    p = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True,
+    p = subprocess.run(["git", *args], cwd=GITDIR, capture_output=True, text=True,
                        env=dict(os.environ, GIT_EDITOR="true", GIT_TERMINAL_PROMPT="0"))
     if check and p.returncode != 0:
         fail(f"git {' '.join(args)}: {(p.stderr or p.stdout).strip()[-300:]}")
@@ -275,7 +276,7 @@ def git(*args, check=True):
 
 
 def gh_json(*args):
-    p = subprocess.run(["gh", *args], cwd=REPO, capture_output=True, text=True)
+    p = subprocess.run(["gh", *args], cwd=GITDIR, capture_output=True, text=True)
     if p.returncode != 0:
         return None
     try:
@@ -772,7 +773,7 @@ def stop(cfg_path, cfg, build):
     if build.get("kind") == "github":                       # a release: cancel its run on GitHub
         for f in (Path.home() / ".cache" / "bob" / "locks").glob("github-*.run"):
             if f.read_text().split("\n")[:2] == [str(cfg_path), build["name"]]:
-                subprocess.call(["gh", "run", "cancel", f.stem.split("-", 1)[1]], cwd=REPO,
+                subprocess.call(["gh", "run", "cancel", f.stem.split("-", 1)[1]], cwd=GITDIR,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 f.unlink()
         subprocess.call(["pkill", "-f", f"run.py --config {cfg_path} --build {build['name']}"],
@@ -1103,6 +1104,11 @@ def main():
     if not a.config:
         ap.error("--config is needed")
     cfg_path, cfg = recipe(a.config)
+    # A recipe outside Visualised's own repository (Kato has its own) is tagged, pushed and followed THERE: a tag put on
+    # this repository in its name is a release of the wrong thing.
+    global GITDIR
+    top = subprocess.run(["git", "-C", str(Path(cfg_path).resolve().parent), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    GITDIR = Path(top.stdout.strip()) if top.returncode == 0 and top.stdout.strip() else REPO
     if a.list:
         ms = machines()
         out = []
