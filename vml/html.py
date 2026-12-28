@@ -559,6 +559,22 @@ class Page:
 
     # ------------------------------------------------------------------ the page
 
+    def carried(self):
+        """The files the app carries with it (Carry= on the window: names beside the form, with commas between):
+        too big to sit in a script, read when wanted with Carried. Only those that are there, by a plain name."""
+        win = next((r for r in self.rows if r[2] == "Window"), None)
+        names = [n.strip() for n in str(self.props.get(win[0], {}).get("Carry") or "").split(",")] if win else []
+        return [n for n in names if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", n) and (self.base / n).is_file()]
+
+    def write_carried(self, folder):
+        """Each carried file, beside the page as carried/NAME.js: a script that hands the page the file's text (a
+        page opened from a phone's own storage can load a script, and nothing else, from beside itself)."""
+        for name in self.carried():
+            text = (self.base / name).read_text(encoding="utf-8")
+            (Path(folder) / "carried").mkdir(exist_ok=True)
+            (Path(folder) / "carried" / (name + ".js")).write_text(
+                "window.__vmlCarried(" + json.dumps(name) + "," + json.dumps(text).replace("</script", "<\\/script") + ");\n", encoding="utf-8")
+
     def build(self, offline=True):
         win = next((r for r in self.rows if r[2] == "Window"), None)
         if win is None:
@@ -573,7 +589,7 @@ class Page:
         main = next(iter(self.project.databases), "") if self.project is not None else ""
         theme = next((self.props[r[0]] for r in self.rows if r[2] == "MenuTheme"), {})
         self.bar_colour = colour(theme.get("Background") or wp.get("Background") or "#ffffff")
-        data = {"form": win[3], "names": self.names, "scripts": scripts, "onOpened": wp.get("OnOpened", ""),
+        data = {"form": win[3], "names": self.names, "scripts": scripts, "carry": self.carried(), "onOpened": wp.get("OnOpened", ""),
                 "onKeyDown": wp.get("OnKeyDown", ""), "onKeyUp": wp.get("OnKeyUp", ""),
                 "design": [int(num(wp.get("Width"), 0)), int(num(wp.get("Height"), 0))],     # the size it was drawn at
                 "fit": str(wp.get("PhoneFit") or "Fit"), "turn": str(wp.get("PhoneTurn") or "Any"), "webFit": str(wp.get("WebFit") or "Window"), "linkPass": self.link_pass(wp, scripts), "webAddress": str(wp.get("WebAddress") or ""),
@@ -622,9 +638,11 @@ def export_html(vml_path, out_path=None, offline=True, project=None, base_dir=No
     """offline=True (the default) puts the Lua engine inside the page (about 420 KB more); False loads it from a CDN.
     project: the form's project, when it can't be found from where the file is (its modules go in the page);
     base_dir: where the form's picture files are, if not beside vml_path."""
-    page = Page(vml_path, project, base_dir).build(offline=offline)
+    made = Page(vml_path, project, base_dir)
+    page = made.build(offline=offline)
     out = Path(out_path) if out_path else Path(vml_path).with_suffix(".html")
     out.write_text(page, encoding="utf-8")
+    made.write_carried(out.parent)
     return str(out)
 
 
@@ -1462,6 +1480,22 @@ const commands = {
       .catch(() => { if (handler) run(handler, ["", "It couldn't be reached (or the server doesn't allow this page)."]); });
     return "";
   },
+  // A file the app carries with it (named in Carry= on the window): its text, given to the handler with a blank, or
+  // a blank and why not. For what is too big to sit in a script (a word list, a table of places): it is read only
+  // when asked for, the first time, and needs no internet.
+  Carried(name, handler = "") {
+    name = String(name);
+    const say = (a, b) => setTimeout(() => { if (handler) run(handler, [a, b]); }, 0);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) || !(VML.carry || []).includes(name)) { say("", "The app doesn't carry a file called " + name + "."); return ""; }
+    if (carriedText[name] != null) { say(carriedText[name], ""); return ""; }
+    (carriedWaiting[name] = carriedWaiting[name] || []).push(say);
+    if (carriedWaiting[name].length > 1) return "";
+    const tag = document.createElement("script");
+    tag.src = "carried/" + name + ".js";
+    tag.onerror = () => { (carriedWaiting[name] || []).forEach(f => f("", "The file isn't with the app.")); delete carriedWaiting[name]; };
+    document.head.appendChild(tag);
+    return "";
+  },
   // Sign in with Google or GitHub (provider "google" or "github"). The user's browser opens at the provider's own
   // sign-in, and the handler then gets JSON {provider, id, name, email, picture, token}, or a blank and why not.
   // token is signed by tiny-web: an app's own server can check it (tiny-web.uk/api/oauth.php, action "verify").
@@ -2073,6 +2107,8 @@ async function pushHeard(kind, what) {
   } catch (err) { run(onPush, ["", err.message]); }
 }
 const SIGN_IN = "https://tiny-web.uk/api/oauth.php";   // SignIn's relay (Google and GitHub)
+const carriedText = {}, carriedWaiting = {};      // files the app carries (Carried): their text once read, and who is waiting
+window.__vmlCarried = (name, text) => { carriedText[name] = String(text); (carriedWaiting[name] || []).forEach(f => f(carriedText[name], "")); delete carriedWaiting[name]; };
 const waitingFor = {};                              // Fetch and SmsSend handlers, until their answer comes
 window.vmlAway = () => {                                   // the app has left the screen: let go of the camera and its light
   stopFlash();

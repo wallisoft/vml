@@ -438,6 +438,12 @@ Run SQL that changes the form's database (INSERT, UPDATE, DELETE...); ? in the S
 
 ## Web and the network
 
+### Carried
+
+`Vml("Carried", name, [handler])`
+
+A file the app carries with it (named in Carry= on the window, and beside the form): its text, given to the handler with a blank, or a blank and why not. For what is too big to sit in a script (a word list, a table of places). In an exported page or phone app the file goes along with it, and needs no internet.
+
 ### Fetch
 
 `Vml("Fetch", url, [body], [handler])`

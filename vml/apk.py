@@ -5,6 +5,7 @@ template: vml/web/android-template.apk, built from android/ by android/make-temp
 gives it the app's own name, picture, version and identity, takes out what the app doesn't use, and signs it:
 
     assets/app/index.html   the app, as the page export makes (the phone app, finding it there, shows only it)
+    assets/app/carried/     the files the app carries with it (Carry= on its window), each as a script the page loads
     AndroidManifest.xml     rewritten: its own package name and label, its version, only the permissions its
                             scripts need, and none of what belongs to Visualised's own app (opening files and links)
     the launcher pictures   replaced with the app's Icon, at each size
@@ -487,7 +488,7 @@ class OtherKey(ApkError):
     """The app was last exported with a different signing key from the one on this computer."""
 
 
-def build(page, name, out, version="", package="", icon=None, permissions=None, template=None, key_folder=None, owner="", signed_with=""):
+def build(page, name, out, version="", package="", icon=None, permissions=None, template=None, key_folder=None, owner="", signed_with="", beside=None):
     """Make the Android app. page: the app as a web page (bytes, as export makes). name: what it is called on the
     phone. out: where to write the .apk. signed_with: the id of the key the app was last exported with, if it has
     been before: with a different key here, nothing is made (OtherKey), since phones would refuse it as an update.
@@ -547,6 +548,8 @@ def build(page, name, out, version="", package="", icon=None, permissions=None, 
                     data = _icon_at(icon, size[0]) or data
             put(item.filename, data, item.compress_type)
         put("assets/app/index.html", page if isinstance(page, bytes) else str(page).encode("utf-8"), zipfile.ZIP_DEFLATED)
+        for entry, data in sorted((beside or {}).items()):         # what goes beside the page: the files the app carries
+            put("assets/app/" + entry, data, zipfile.ZIP_DEFLATED)
     out = Path(os.path.expanduser(str(out)))
     out.write_bytes(sign(made.getvalue(), key, certificate))
     return {"path": str(out), "package": package, "version": str(version or "1.0"), "code": code, "permissions": permissions,
@@ -583,6 +586,12 @@ def from_page(page, out, owner="", **more):
     how = {"version": head(r'<meta name="app-version" content="([^"]*)"'), "icon": picture, "permissions": permissions_for(code),
            "package": head(r'<meta name="android-package" content="([^"]*)"'), "owner": owner,
            "signed_with": head(r'<meta name="android-key" content="([^"]*)"')}
+    beside = {}                                          # the files the app carries (Carry=), written beside the page by the export
+    for name in carried.get("carry") or []:
+        file = page.parent / "carried" / (str(name) + ".js")
+        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", str(name)) and file.is_file():
+            beside["carried/" + str(name) + ".js"] = file.read_bytes()
+    how["beside"] = beside
     how.update(more)                                     # (to export as a new app: package="" and signed_with="")
     return build(text.encode("utf-8"), head(r"<title>(.*?)</title>") or "App", out, **how)
 

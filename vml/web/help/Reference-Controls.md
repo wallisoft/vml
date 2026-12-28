@@ -1004,6 +1004,7 @@ Has the properties [every control](#every-control) has.
 | `About` | text | A line or two for its About box. |
 | `AndroidKey` | text | Which signing key it was last exported with: put in by the export. |
 | `AndroidPackage` | text | Its package name as an Android app, to choose one's own (com.example.myapp) |
+| `Carry` | text | Files beside the form that go with the app (commas between): read with Carried. |
 | `Icon` | text | A picture for the app: its icon on a phone, and its window's and tray's here. |
 | `Terms` | text | The app bar's Terms link. |
 | `Title` | text | The window's title. |

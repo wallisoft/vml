@@ -1470,6 +1470,7 @@ register(ControlType("Window", make_window, container=True, add_child=single_add
                        apply=lambda n, v: n.widget.bar.show_title() if getattr(n.widget, "bar", None) else None),   # and its own title bar beside the title
                   Prop("Icon", "text", "Common", apply=window_icon),             # a picture for the app: its icon on a phone, and its window's and tray's here
                   Prop("WebAddress", "text", "Common"),                          # where the app is on the web, if it is: LinkAddress builds on it
+                  Prop("Carry", "text", "Common"),                               # files beside the form that go with the app (commas between): read with Carried
                   Prop("AndroidPackage", "text", "Common"),                      # its package name as an Android app, to choose one's own (com.example.myapp)
                   Prop("AndroidKey", "text", "Common"),                          # which signing key it was last exported with: put in by the export
                   Prop("AppBar", "bool", "Behaviour", default="false"),          # Terms · About · version along the foot, with ⚠ when there's a newer one: vml/appbar.py

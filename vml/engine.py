@@ -3882,6 +3882,22 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         threading.Thread(target=go, daemon=True).start()
         return ""
 
+    def cmd_Carried(self, name, handler=""):
+        """A file the app carries with it (named in Carry= on the window, and beside the form): its text, given to
+        the handler with a blank, or a blank and why not. For what is too big to sit in a script (a word list, a
+        table of places). In an exported page or phone app the file goes along with it, and needs no internet."""
+        origin = self._script_stack[-1] if self._script_stack else None
+        name, handler = str(name), str(handler or "")
+        try:
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
+                raise OSError
+            answer, problem = (Path(self.asset_dir()) / name).read_text(encoding="utf-8"), ""
+        except (OSError, UnicodeDecodeError):
+            answer, problem = "", f"The app doesn't carry a file called {name}."
+        if handler:
+            QTimer.singleShot(0, lambda: self.run_script(handler, answer, problem, origin=origin))
+        return ""
+
     def _fetch_events(self):
         while True:
             try:

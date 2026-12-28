@@ -195,7 +195,7 @@ SECTIONS = [
     ("Scripts, events and programs", r"^(Run|Execute)Script$|^SetEvent$|^Shell$|Process|^Log$|^SetStatusText$|^ShowDebugger$|^Help"),
     ("Settings and preferences", r"Setting$|Preference$"),
     ("Data", r"^Sql|^Db|^Requery|Database|Table"),
-    ("Web and the network", r"^Fetch$|^OpenUrl$|^Push|^OnPush$|^SignIn$"),
+    ("Web and the network", r"^Fetch$|^Carried$|^OpenUrl$|^Push|^OnPush$|^SignIn$"),
     ("Link (app to app)", r"^Link|^ScanCode$|^QrCode$"),
     ("Phone and device", r"^Vibrate$|^KeepAwake$|^Share$|^Notify$|^GetLocation$|^RunInBackground$|^Brightness$|^Torch$|"
                          r"^Speak$|^SaveFile$|Bluetooth|^Pressure$|Sms|Contact|^Lookup|^OnMessages$|^Listen$|^Flash$|"
