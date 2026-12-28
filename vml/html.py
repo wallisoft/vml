@@ -116,14 +116,21 @@ class Page:
         import base64
         import hashlib
         out = {}
-        if self.project is None:
-            return out
-        for name, address in self.project.databases.items():
+        named = dict(self.project.databases) if self.project is not None else {}
+        win = next((r for r in self.rows if r[2] == "Window"), None)
+        # A form by itself can have databases too: Database= on its window names SQLite files beside it (commas
+        # between). Each goes by its file's name without the ending: Database=scores.sqlite is "scores", and
+        # Vml("DbOpen", "scores", "sqlite:scores.sqlite") opens it here and on the desktop alike.
+        for file in [f.strip() for f in str(self.props.get(win[0], {}).get("Database") or "").split(",")] if win else []:
+            if re.fullmatch(r"[A-Za-z_]\w*\.(db|sqlite|s3db)", file):
+                named.setdefault(file.rsplit(".", 1)[0], "sqlite:" + file)
+        folder = self.project.folder if self.project is not None else self.base
+        for name, address in named.items():
             kind, _, rest = address.partition(":")
             rel = rest.strip() if kind.strip().lower() == "sqlite" else address.strip()
             if "=" in rel or kind.strip().lower() == "odbc":
                 continue                                    # ODBC: there is no such thing in a web page
-            file = Path(rel) if Path(rel).is_absolute() else self.project.folder / rel
+            file = Path(rel) if Path(rel).is_absolute() else folder / rel
             try:
                 if file.stat().st_size > MAX_DATABASE:
                     continue

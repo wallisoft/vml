@@ -235,7 +235,7 @@ Has the properties [every control](#every-control) has.
 | `Items` | list | Its list, comma-separated: Items=Red,Green,Blue. |
 | `SelectedIndex` | number | Which item is chosen, from 0 (-1: none). |
 | `SelectedItem` | text | The chosen item (a DataGrid: its row, as JSON). |
-| `Database` | text | Which opened database it asks; empty = the main one. |
+| `Database` | text | SQLite files beside the form that are its own (commas between): kept on the phone or in the browser, opened with DbOpen. |
 | `ItemsSource` | text | A query (or a script) that fills the control: see vml/data.py. |
 | `Anchor` | choice (Top,Left, Top,Right, Bottom,Left, Bottom,Right, Top,Left,Right, Bottom,Left,Right, Top,Bottom,Left, Top,Bottom,Right, Top,Bottom,Left,Right) | The Canvas edges it keeps its distance from as the form is resized: anchored to both sides, it stretches. Default `Top,Left`. |
 | `Canvas.Left` | number | Its place on a Canvas: pixels from the left. |
@@ -277,7 +277,7 @@ Has the properties [every control](#every-control) has.
 | `SelectedIndices` | text |  |
 | `SelectedItem` | text | The chosen item (a DataGrid: its row, as JSON). |
 | `SelectedValue` | text | The chosen row's value. |
-| `Database` | text | Which opened database it asks; empty = the main one. |
+| `Database` | text | SQLite files beside the form that are its own (commas between): kept on the phone or in the browser, opened with DbOpen. |
 | `ItemsSource` | text | A query (or a script) that fills the control: see vml/data.py. |
 | `Anchor` | choice (Top,Left, Top,Right, Bottom,Left, Bottom,Right, Top,Left,Right, Bottom,Left,Right, Top,Bottom,Left, Top,Bottom,Right, Top,Bottom,Left,Right) | The Canvas edges it keeps its distance from as the form is resized: anchored to both sides, it stretches. Default `Top,Left`. |
 | `Canvas.Left` | number | Its place on a Canvas: pixels from the left. |
@@ -438,7 +438,7 @@ Has the properties [every control](#every-control) has.
 | `Items` | list | Its list, comma-separated: Items=Red,Green,Blue. |
 | `SelectedIndex` | number | Which item is chosen, from 0 (-1: none). |
 | `SelectedItem` | text | The chosen item (a DataGrid: its row, as JSON). |
-| `Database` | text | Which opened database it asks; empty = the main one. |
+| `Database` | text | SQLite files beside the form that are its own (commas between): kept on the phone or in the browser, opened with DbOpen. |
 | `ItemsSource` | text | A query (or a script) that fills the control: see vml/data.py. |
 | `Anchor` | choice (Top,Left, Top,Right, Bottom,Left, Bottom,Right, Top,Left,Right, Bottom,Left,Right, Top,Bottom,Left, Top,Bottom,Right, Top,Bottom,Left,Right) | The Canvas edges it keeps its distance from as the form is resized: anchored to both sides, it stretches. Default `Top,Left`. |
 | `Canvas.Left` | number | Its place on a Canvas: pixels from the left. |
@@ -968,7 +968,7 @@ Has the properties [every control](#every-control) has.
 | `IsHitTestVisible` | true/false | Takes clicks (false: clicks go through to what's behind). Default `true`. |
 | `Items` | list | Its list, comma-separated: Items=Red,Green,Blue. |
 | `SelectedItem` | text | The chosen item (a DataGrid: its row, as JSON). |
-| `Database` | text | Which opened database it asks; empty = the main one. |
+| `Database` | text | SQLite files beside the form that are its own (commas between): kept on the phone or in the browser, opened with DbOpen. |
 | `ItemsSource` | text | A query (or a script) that fills the control: see vml/data.py. |
 | `Anchor` | choice (Top,Left, Top,Right, Bottom,Left, Bottom,Right, Top,Left,Right, Bottom,Left,Right, Top,Bottom,Left, Top,Bottom,Right, Top,Bottom,Left,Right) | The Canvas edges it keeps its distance from as the form is resized: anchored to both sides, it stretches. Default `Top,Left`. |
 | `Canvas.Left` | number | Its place on a Canvas: pixels from the left. |
@@ -1005,6 +1005,7 @@ Has the properties [every control](#every-control) has.
 | `AndroidKey` | text | Which signing key it was last exported with: put in by the export. |
 | `AndroidPackage` | text | Its package name as an Android app, to choose one's own (com.example.myapp) |
 | `Carry` | text | Files beside the form that go with the app (commas between): read with Carried. |
+| `Database` | text | SQLite files beside the form that are its own (commas between): kept on the phone or in the browser, opened with DbOpen. |
 | `Icon` | text | A picture for the app: its icon on a phone, and its window's and tray's here. |
 | `Terms` | text | The app bar's Terms link. |
 | `Title` | text | The window's title. |
