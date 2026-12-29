@@ -351,9 +351,25 @@ def answer_gmen(c, job):
         if family:
             if not live.get("family"):
                 return {"error": "this computer has not opened its menu to its owner's other computers"}
-            if app != "gmen" or command not in ("menu", "run"):
+            if app != "gmen" or command not in ("menu", "run", "open", "close"):
                 return {"error": "a linked computer can ask for the menu opened to it, or for one item on it"}
             args = {**args, "menu": "family"}
+            if command in ("open", "close"):                  # its open windows: seen, and asked to close (their own tick)
+                if not live.get("family_windows"):
+                    return {"error": "this computer has not let its owner's other computers see or close its windows"}
+                desk = sys.modules.get("gmen_launch")
+                if desk is None:
+                    return {"error": "this gmen cannot list its windows"}
+                if command == "open":
+                    wins = desk.open_windows()
+                    return {"windows": wins} if wins is not None else {"error": "the windows cannot be read on this desktop"}
+                said = desk.close_window(str(args.get("id") or ""))
+                if said is None:
+                    return {"error": "this desktop cannot close a window for gmen yet (after its next login it can)"}
+                if not said:
+                    return {"error": "that window is not open any more"}
+                tell("another of your computers closed:  " + said[:100])
+                return {"ok": True, "closed": said}
         elif live.get("assistant") is False:
             return {"error": "assistant access is switched off at this computer"}
         if app == "topcat":
@@ -633,7 +649,7 @@ def set_value(key, value):
         c["level"] = value if value in ("look", "do", "ask") else "ask"
     elif key == "show":                                       # gmen: open its page when an assistant starts running commands
         c["show"] = value != "off"
-    elif key in ("family", "assistant"):                      # gmen: who may ask (its owner's other computers; an assistant)
+    elif key in ("family", "assistant", "family_windows"):    # gmen: who may ask (its owner's other computers; an assistant)
         c[key] = value == "on"
     save_conf(c)
     if c.get("token") and not c.get("only"):                  # (gmen's own agent reads its settings afresh each time)
@@ -662,6 +678,20 @@ def peer(a):
         others = [m for m in post(c, "peers", me, timeout=20) if m.get("machine") != c["machine"]]
         if what == "list":                                    # (one line: gmen's window reads the last line it is given)
             return " | ".join(m["machine"] + ("" if m.get("online") else "  (not answering)") for m in others) or "none"
+        if what in ("open", "close") and len(a) >= (2 if what == "open" else 3):
+            want = a[1].lower()
+            hits = [m for m in others if m["machine"].lower() == want] or \
+                   [m for m in others if m["machine"].lower().startswith(want)]
+            if len(hits) != 1:
+                return "ERROR " + (f"no linked computer called {a[1]}" if not hits else f"{a[1]} is more than one computer")
+            got = post(c, "call", {"machine": hits[0]["machine"], "app": "gmen", "command": what, "peer": True,
+                                   "args": {"id": a[2]} if what == "close" else {}}, timeout=60)
+            if got.get("error"):
+                return "ERROR " + str(got["error"])
+            if what == "close":
+                return "closed " + str(got.get("closed") or "")
+            # (one line: id=title, set apart by | )
+            return " | ".join(w["id"] + "=" + w["title"].replace("|", "/") for w in got.get("windows") or []) or "none"
         if what == "run" and len(a) >= 3:
             want, item = a[1].lower(), " ".join(a[2:])
             hits = [m for m in others if m["machine"].lower() == want] or \

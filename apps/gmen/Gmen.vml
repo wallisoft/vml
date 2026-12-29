@@ -18,7 +18,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.21
+Version=0.9.22
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -542,10 +542,22 @@ Foreground=#FDE68A
 Content=On: my linked computers may start the items on my menu
 OnClick=FamSwitch
 
+@CheckBox chkFamilyWin
+Parent=c
+Canvas.Left=20
+Canvas.Top=252
+Width=430
+Height=26
+IsVisible=false
+CheckColor=#EF4444
+Foreground=#FDE68A
+Content=…and may see what is open here, and close it
+OnClick=FamWinSwitch
+
 @Button btnPairCode
 Parent=c
 Canvas.Left=20
-Canvas.Top=264
+Canvas.Top=288
 Width=430
 Height=34
 IsVisible=false
@@ -555,7 +567,7 @@ OnClick=PairCode
 @TextBox txtPair
 Parent=c
 Canvas.Left=20
-Canvas.Top=308
+Canvas.Top=332
 Width=210
 Height=32
 IsVisible=false
@@ -565,7 +577,7 @@ Text=
 @Button btnPairJoin
 Parent=c
 Canvas.Left=240
-Canvas.Top=307
+Canvas.Top=331
 Width=210
 Height=34
 IsVisible=false
@@ -575,34 +587,36 @@ OnClick=PairJoin
 @TextBlock lblO3
 Parent=c
 Canvas.Left=20
-Canvas.Top=352
+Canvas.Top=376
 Width=430
 Height=18
 IsVisible=false
 FontSize=12
 Foreground=#D1D5DB
-Text=Linked computers:
+Text=Linked computers (double-click one to see what is open on it):
 
 @ListBox lstPeers
 Parent=c
 Canvas.Left=20
-Canvas.Top=374
+Canvas.Top=398
 Width=430
 Height=110
 IsVisible=false
 FontSize=13
+ItemTrigger=DoubleClick
+OnDoubleClick=PeerPick
 
 @TextBlock lblO4
 Parent=c
 Canvas.Left=20
-Canvas.Top=492
+Canvas.Top=512
 Width=430
-Height=76
+Height=62
 IsVisible=false
 TextWrapping=Wrap
 FontSize=12
 Foreground=#D1D5DB
-Text=To start something on one of them from this menu, add a line like:    Kodi on a8 = @a8 Kodi    (@, the start of that computer's name, then the item's name on its menu). The same works inside a set line, so one item can start a whole panel across computers.
+Text=To start something on one of them from this menu, add a line like:    Kodi on a8 = @a8 Kodi    (@, the start of that computer's name, then the item's name there). The same works inside a set line.
 
 @Button btnOthersBack
 Parent=c
@@ -921,7 +935,7 @@ Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ou
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
 Gmen.MINE = { "chkAddon", "chkOwn", "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents", "btnOthers" }
-Gmen.OTHERS = { "lblO1", "lblO2", "chkFamily", "btnPairCode", "txtPair", "btnPairJoin", "lblO3", "lstPeers", "lblO4", "btnOthersBack", "btnPairOff" }
+Gmen.OTHERS = { "lblO1", "lblO2", "chkFamily", "chkFamilyWin", "btnPairCode", "txtPair", "btnPairJoin", "lblO3", "lstPeers", "lblO4", "btnOthersBack", "btnPairOff" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
                 "lblA4", "lstAct", "btnAsstBack", "btnAsstStop" }
@@ -1594,6 +1608,7 @@ LUA
 Interpreter=lua
 <<LUA
 Vml("SetProperty", "chkFamily", "IsChecked", (Gmen.asstOn and Vml("GetSetting", "gmen.family") == "on") and "true" or "false")
+Vml("SetProperty", "chkFamilyWin", "IsChecked", Vml("GetSetting", "gmen.family.windows") == "on" and "true" or "false")
 Gmen.Page("others")
 if Gmen.SELF == "" then return Gmen.Hint("Linking computers needs gmen as installed (this one was started from its source file).") end
 Gmen.Hint("Looking for your linked computers...")
@@ -1615,9 +1630,13 @@ Vml("SetProperty", "txtLink", "Text", "")
 Vml("ClearItems", "lstPeers")
 if got:sub(1, 5) == "ERROR" then return Gmen.Hint("The service could not be asked (" .. Gmen.Trim(got:sub(6)) .. ").") end
 local n = 0
+Gmen.peerRows, Gmen.peerMode = {}, "computers"
 for each in (got .. "|"):gmatch("(.-)|") do                 -- (one line, the computers set apart by | )
   local one = Gmen.Trim(each)
-  if one ~= "" and one ~= "none" then Vml("AddItem", "lstPeers", one); n = n + 1 end
+  if one ~= "" and one ~= "none" then
+    Vml("AddItem", "lstPeers", one); n = n + 1
+    Gmen.peerRows[n] = one:match("^(%S+)")
+  end
 end
 if n == 0 then Vml("AddItem", "lstPeers", "(none linked yet)") end
 if not Gmen.pairSaid then
@@ -1756,6 +1775,97 @@ Vml("SetProperty", "txtLink", "Text", "")
 got = got:match("([^\r\n]+)%s*$") or ""
 if got == "" then return Gmen.Hint("The other computer did not answer.") end
 Gmen.Hint((got:gsub("^ERROR%s*", "Not started: ")))
+LUA
+
+@Script FamWinSwitch
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkFamilyWin", "IsChecked") or "") == "true"
+if Gmen.SELF == "" then
+  Vml("SetProperty", "chkFamilyWin", "IsChecked", "false")
+  return Gmen.Hint("This needs gmen as installed.")
+end
+if on then
+  Vml("SetProperty", "chkFamilyWin", "IsChecked", "false")       -- (not on until it really is)
+  local yes = Vml("ConfirmDialog", "Let your linked computers see and close what is open here?\n\n" ..
+    "While this is on, and the box above it too, a computer you have linked can:\n" ..
+    "   •  see the titles of the windows open on this computer\n" ..
+    "   •  ask any of them to close\n\n" ..
+    "A title can say what you are working on: a document's name, a web page. A window asked to close behaves as if " ..
+    "you had clicked its own X, so it can still ask about unsaved work. Each one closed is listed on the Assistants page.", "gmen")
+  if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+  Vml("SetProperty", "chkFamilyWin", "IsChecked", "true")
+end
+Vml("SetSetting", "gmen.family.windows", on and "on" or "off")
+Vml("RunProcess", Gmen.SELF .. " --agent --set family_windows " .. (on and "on" or "off"), "", "", "none")
+Gmen.Note("your other computers may " .. (on and "" or "no longer ") .. "see and close what is open here: by you")
+Gmen.Hint(on and "On: a linked computer can see what is open here, and ask it to close."
+          or "Off: your other computers cannot see or close what is open here.")
+LUA
+
+@Script PeerPick
+Interpreter=lua
+<<LUA
+-- the list is the linked computers, or (one of them double-clicked) what is open on it
+if Gmen.SELF == "" then return end
+local i = tonumber(Vml("GetProperty", "lstPeers", "SelectedIndex") or "-1") or -1
+if Gmen.peerMode == "windows" then
+  if i == 0 then Gmen.Hint("Looking for your linked computers...") return Vml("RunScript", "PeerList") end
+  local w = (Gmen.winRows or {})[i]
+  if not w then return end
+  Vml("SetProperty", "txtLink", "Text", "")
+  Gmen.Hint("Asking " .. Gmen.peerAt .. " to close it...")
+  return Vml("RunProcess", Gmen.SELF .. " --agent --peer close " .. Gmen.peerAt .. " " .. w.id, "txtLink", "PeerClosed", "none")
+end
+local name = (Gmen.peerRows or {})[i + 1]
+if not name then return end
+Gmen.peerAt = name
+Vml("RunScript", "PeerOpen")
+LUA
+
+@Script PeerOpen
+Interpreter=lua
+<<LUA
+Vml("SetProperty", "txtLink", "Text", "")
+Gmen.Hint("Asking " .. Gmen.peerAt .. " what is open...")
+Vml("RunProcess", Gmen.SELF .. " --agent --peer open " .. Gmen.peerAt, "txtLink", "PeerOpenGot", "none")
+LUA
+
+@Script PeerOpenGot
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+if got == "" then return Gmen.Hint(Gmen.peerAt .. " did not answer.") end
+if got:sub(1, 5) == "ERROR" then return Gmen.Hint("Not shown: " .. Gmen.Trim(got:sub(6))) end
+Vml("ClearItems", "lstPeers")
+Vml("AddItem", "lstPeers", "‹  Linked computers")
+Gmen.winRows, Gmen.peerMode = {}, "windows"
+for each in (got .. "|"):gmatch("(.-)|") do
+  local id, title = Gmen.Trim(each):match("^(%w+)=(.*)$")
+  if id then
+    Gmen.winRows[#Gmen.winRows + 1] = { id = id, title = title }
+    Vml("AddItem", "lstPeers", "✕   " .. title)
+  end
+end
+if not Gmen.closedSaid then
+  Gmen.Hint(#Gmen.winRows == 0 and ("Nothing is open on " .. Gmen.peerAt .. ".")
+            or ("Open on " .. Gmen.peerAt .. ": double-click one to close it, as its own X would."))
+end
+Gmen.closedSaid = nil
+LUA
+
+@Script PeerClosed
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+if got:sub(1, 6) ~= "closed" then
+  return Gmen.Hint("Not closed: " .. (got ~= "" and Gmen.Trim((got:gsub("^ERROR", ""))) or (Gmen.peerAt .. " did not answer")))
+end
+Gmen.closedSaid = true
+Gmen.Hint("Asked to close on " .. Gmen.peerAt .. ": " .. Gmen.Trim(got:sub(7)))
+Vml("RunScript", "PeerOpen")
 LUA
 
 @Script AsstConsole

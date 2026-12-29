@@ -80,6 +80,7 @@ def run_agent(args):
                        "GMEN_SHOW": json.dumps(myself())})
     if not COMPILED:
         sys.path.insert(0, str(HERE.parents[1]))
+    sys.modules["gmen_launch"] = sys.modules[__name__]        # (the answering part reads and closes windows through us)
     sys.argv = [str(agent)] + list(args)
     runpy.run_path(str(agent), run_name="__main__")
 
@@ -195,6 +196,13 @@ class _X11:
     def kind(self, win):
         return ""
 
+    def title(self, win):
+        return _out("xdotool", "getwindowname", str(int(win, 16))).strip()
+
+    def close(self, win):
+        _out("wmctrl", "-ic", win)                            # (asked to close, as its own X would)
+        return True
+
     def put(self, win, x, y, w=None, h=None):
         if w and h:
             _out("xdotool", "windowsize", str(int(win, 16)), str(w), str(h))
@@ -246,6 +254,13 @@ class _Gnome:
     def big(self, win):
         return bool((getattr(self, "all", {}).get(win) or {}).get("max"))
 
+    def title(self, win):
+        return str((getattr(self, "all", {}).get(win) or {}).get("title") or "")
+
+    def close(self, win):
+        got = self.ask("Close", str(int(win)))                # (None: an add-on from before it could, until the next login)
+        return None if got is None else bool(got)
+
     def put(self, win, x, y, w=None, h=None):
         at = self.where(win) or [x, y, 800, 600]
         self.ask("Place", "%s %d %d %d %d" % (win, x, y, w or at[2], h or at[3]))
@@ -280,6 +295,8 @@ class _Win:
                                  ("GetWindowLongW", [wt.HWND, ctypes.c_int], wt.LONG),
                                  ("GetWindowTextLengthW", [wt.HWND], ctypes.c_int),
                                  ("GetClassNameW", [wt.HWND, wt.LPWSTR, ctypes.c_int], ctypes.c_int),
+                                 ("GetWindowTextW", [wt.HWND, wt.LPWSTR, ctypes.c_int], ctypes.c_int),
+                                 ("PostMessageW", [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM], wt.BOOL),
                                  ("GetWindowThreadProcessId", [wt.HWND, ctypes.POINTER(wt.DWORD)], wt.DWORD),
                                  ("GetWindowRect", [wt.HWND, ctypes.POINTER(wt.RECT)], wt.BOOL),
                                  ("ShowWindow", [wt.HWND, ctypes.c_int], wt.BOOL),
@@ -362,6 +379,14 @@ class _Win:
         u.GetClassNameW(h, cls, 256)
         return (name + " " + cls.value).lower()
 
+    def title(self, win):
+        buf = self.c.create_unicode_buffer(512)
+        self.u.GetWindowTextW(int(win), buf, 512)
+        return buf.value
+
+    def close(self, win):
+        return bool(self.u.PostMessageW(int(win), 0x0010, 0, 0))   # WM_CLOSE: asked to close, as its own X would
+
     def put(self, win, x, y, w=None, h=None):
         hw = int(win)
         if self.u.IsZoomed(hw) or self.u.IsIconic(hw):
@@ -406,6 +431,39 @@ class _Win:
                     out.add(p)
                     todo.append(p)
         return out
+
+
+def desk_now():
+    """The way windows are read and moved here, or None: Windows itself; on a Wayland desktop gmen's GNOME add-on;
+    else the X11 layer."""
+    if os.name == "nt":
+        return next((d for d in (_Win(),) if d.ok()), None)
+    wayland = os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
+    return next((d for d in ((_Gnome(),) if wayland else ()) + (_X11(),) if d.ok()), None)
+
+
+def open_windows():
+    """What is open on this computer: [{id, title, app}], or None if it cannot be told here."""
+    desk = desk_now()
+    if desk is None:
+        return None
+    found = []
+    for win in desk.look():
+        title = " ".join(desk.title(win).split())
+        if title:
+            found.append({"id": str(win), "title": title[:90], "app": desk.kind(win)[:40]})
+    return sorted(found, key=lambda w: w["title"].lower())
+
+
+def close_window(win):
+    """Ask one window to close, as its own X would. Its title if asked; "" if it is not there; None if this desktop
+    cannot (GNOME's add-on from before it could: it is the newer one from the next login)."""
+    desk = desk_now()
+    if desk is None or str(win) not in {str(w) for w in desk.look()}:
+        return "" if desk is not None else None
+    title = " ".join(desk.title(win).split()) or "a window"
+    done = desk.close(win)
+    return None if done is None else (title if done else "")
 
 
 def place(key, command):
@@ -594,6 +652,15 @@ def gnome_addon(what):
     elif what == "off":
         mark(False)
         return "off"
+    else:                                                     # (asked how things are: a newer add-on in this gmen takes
+        src = find("gmen/gnome/" + ADDON, "gnome/" + ADDON)   # the place of the one there, for the next login)
+        try:
+            if src and (there / "extension.js").exists() and ADDON in (marked() or []) and \
+                    (src / "extension.js").read_bytes() != (there / "extension.js").read_bytes():
+                for f in ("extension.js", "metadata.json"):
+                    shutil.copyfile(src / f, there / f)
+        except OSError:
+            pass
     if _Gnome().ok():
         return "on"
     return "next" if (there / "extension.js").exists() and ADDON in (marked() or []) else "off"
@@ -704,6 +771,14 @@ def list_apps():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--gnome-addon"]:
         print("addon: " + gnome_addon((sys.argv[2:3] or ["status"])[0]))
+        sys.exit(0)
+    if sys.argv[1:2] == ["--windows"]:                         # what is open here, one a line
+        for w in open_windows() or []:
+            print(w["id"] + "\t" + w["title"])
+        sys.exit(0)
+    if sys.argv[1:2] == ["--close"] and len(sys.argv) >= 3:
+        said = close_window(sys.argv[2])
+        print("cannot" if said is None else ("asked to close: " + said if said else "not there"))
         sys.exit(0)
     if sys.argv[1:2] == ["--apps"]:
         print(write_apps(), "programs listed in", APPS)
