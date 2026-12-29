@@ -352,6 +352,7 @@ Text=Off unless you switch it on here. On, an AI assistant you give your link to
 
 @CheckBox chkAsst
 Parent=c
+CheckColor=#EF4444
 Canvas.Left=20
 Canvas.Top=204
 Width=430
@@ -386,6 +387,7 @@ OnDoubleClick=AsstPick
 
 @CheckBox chkShell
 Parent=c
+CheckColor=#EF4444
 Canvas.Left=20
 Canvas.Top=360
 Width=430

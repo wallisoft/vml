@@ -204,6 +204,18 @@ def restyle(node):
             merged["hover"] = {"border": "1px solid rgba(255,255,255,0.35)"}
     opacity = merged.get("", {}).pop("opacity", None)    # (an effect on the desktop, not part of a style sheet)
     sheet, drop, left_out = styles.qt_sheet(f"#{css_id(node.name)}", merged)
+    if isinstance(node.widget, QCheckBox):
+        # A tick box that reads at a glance on any background: an empty outlined square, or a solid one (green, or
+        # the box's CheckColor: red, say, for something to think twice about). The desktop's own was a faint
+        # grey-on-grey on a dark form.
+        ring = colour(p.get("Foreground")) if p.get("Foreground") else "#9CA3AF"
+        mark = colour(p.get("CheckColor")) if p.get("CheckColor") else "#22C55E"
+        me = f"#{css_id(node.name)}"
+        sheet += (f" {me} {{ spacing: 8px; }}"
+                  f" {me}::indicator {{ width: 14px; height: 14px; border: 2px solid {ring}; border-radius: 4px; background: transparent; }}"
+                  f" {me}::indicator:checked {{ background: {mark}; border-color: {mark}; }}"
+                  f" {me}::indicator:disabled {{ border-color: #6B7280; }}"
+                  f" {me}::indicator:checked:disabled {{ background: #6B7280; }}")
     node.widget.setStyleSheet(sheet)
     # Effects go on the box the control sits in (its host), not the control: a control's own effect is cut off at its
     # edges, so a shadow showed only as a hard strip.
@@ -1560,7 +1572,8 @@ register(ControlType("CheckBox", lambda n: QCheckBox(),
          COMMON, ATTACHED,
          [Prop("Content", "text", "Common", apply=lambda n, v: n.widget.setText(str(v or ""))),
           Prop("IsChecked", "bool", "Common", apply=lambda n, v: n.widget.setChecked(truthy(v)),
-               read=lambda n: "true" if n.widget.isChecked() else "false")])
+               read=lambda n: "true" if n.widget.isChecked() else "false"),
+          Prop("CheckColor", "colour", "Appearance", apply=lambda n, v: restyle(n))])   # the ticked box's colour (green)
 
 def _source(node, _value):
     node.engine.source_changed(node)
