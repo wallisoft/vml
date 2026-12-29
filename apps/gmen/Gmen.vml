@@ -4,12 +4,14 @@
 #     Group > Label = command      an item inside a submenu called Group
 #     -                            a line across the menu
 #     # anything                   a note
+#     Label = place command        the same, and its windows open where they were last left (Linux, with wmctrl and
+#                                  xdotool; each item keeps a few places, and a new window takes the first free one)
 # Wayland included: launching needs none of the window control Wayland forbids. (Remembering where windows go is a
 # later job, for Windows and X11.) Menus for AI assistants live beside it in ~/.config/gmen/agents (see api.vml).
 
 @Window Gmen
 Title=gmen
-Version=0.9.3
+Version=0.9.4
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -563,9 +565,17 @@ end
 
 function Gmen.Run(it)
   if not it or not it.cmd or it.cmd == "" then return end
-  Vml("RunProcess", it.cmd)
-  local key, keys = (it.group and (it.group .. ">") or "") .. it.label, {}
-  keys[1] = key
+  -- A command that begins with the word place: its windows are put back where they were last (the launcher's
+  -- --place: Linux for now). Anywhere that cannot be done, the word is dropped and the program simply started.
+  local placed = it.cmd:match("^place%s+(.+)$")
+  local key = (it.group and (it.group .. ">") or "") .. it.label
+  if placed and Gmen.SELF ~= "" and not WIN then
+    local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
+    Vml("RunProcess", Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed))
+  else
+    Vml("RunProcess", placed or it.cmd)
+  end
+  local keys = { key }
   for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
   Vml("SetSetting", "gmen.recent", table.concat(keys, "\n"))
   Gmen.Render(Gmen.Text)
