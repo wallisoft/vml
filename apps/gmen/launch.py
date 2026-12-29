@@ -171,7 +171,7 @@ def place(key, command):
     import subprocess
     import time
     env = dict(os.environ)
-    if env.get("XDG_SESSION_TYPE") == "wayland":             # (through the X11 layer, where a window can be placed)
+    if env.get("XDG_SESSION_TYPE") == "wayland" or env.get("WAYLAND_DISPLAY"):   # (through the X11 layer, where a window can be placed)
         for name, value in (("GDK_BACKEND", "x11"), ("QT_QPA_PLATFORM", "xcb"), ("MOZ_ENABLE_WAYLAND", "0"),
                             ("SDL_VIDEODRIVER", "x11"), ("ELECTRON_OZONE_PLATFORM_HINT", "x11")):
             env.setdefault(name, value)
