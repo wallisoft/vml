@@ -387,6 +387,19 @@ class _Win:
     def close(self, win):
         return bool(self.u.PostMessageW(int(win), 0x0010, 0, 0))   # WM_CLOSE: asked to close, as its own X would
 
+    def path(self, win):
+        """The program's file, whole ("" if Windows will not say)."""
+        c, wt, k = self.c, self.wt, self.k
+        pid = wt.DWORD(0)
+        self.u.GetWindowThreadProcessId(int(win), c.byref(pid))
+        hp = k.OpenProcess(0x1000, False, pid.value)
+        if not hp:
+            return ""
+        buf, n = c.create_unicode_buffer(1024), wt.DWORD(1024)
+        got = buf.value if k.QueryFullProcessImageNameW(hp, 0, buf, c.byref(n)) else ""
+        k.CloseHandle(hp)
+        return got
+
     def put(self, win, x, y, w=None, h=None):
         hw = int(win)
         if self.u.IsZoomed(hw) or self.u.IsIconic(hw):
@@ -466,6 +479,162 @@ def close_window(win):
     return None if done is None else (title if done else "")
 
 
+# ---- gmen --capture NAME: the desktop as it stands, kept as one menu item that brings it back. Each window's program
+# becomes an item of its own under NAME (NAME > Firefox = place firefox) with the place the window is in now; a program
+# already on the menu without the "remember" tick (one that keeps its own place, as Visualised apps do) is named as it
+# is. Then NAME = set ..., which starts them all. What a window was showing is the program's own business.
+MENU = Path.home() / ".config" / "gmen" / "menu.txt"
+
+
+def _menu_items():
+    """The menu's lines as [(key, label, command)], key as the window knows it (Group>Label)."""
+    items = []
+    try:
+        text = MENU.read_text(encoding="utf-8")
+    except OSError:
+        return items
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or line == "-" or "=" not in line:
+            continue
+        label, _, cmd = line.partition("=")
+        label, cmd = label.strip(), cmd.strip()
+        if label and cmd:
+            items.append((">".join(p.strip() for p in label.split(">")), label, cmd))
+    return items
+
+
+def _apps_list():
+    out = []
+    try:
+        for line in APPS.read_text(encoding="utf-8").splitlines():
+            name, _, cmd = line.partition("=")
+            if name.strip() and cmd.strip():
+                out.append((name.strip(), cmd.strip()))
+    except OSError:
+        pass
+    return out
+
+
+def _program_of(desk, win, pid):
+    """(label, command, vml) for the program a window belongs to, or None if it cannot be started again from here."""
+    import shlex
+    apps = _apps_list()
+    if os.name == "nt":
+        name = desk.kind(win).split(" ")[0]                    # its file name, small letters
+        full = desk.path(win)
+        stem = name[:-4] if name.endswith(".exe") else name
+        if not stem or stem in ("applicationframehost", "gmen", "explorer"):
+            return None
+        for label, cmd in apps:                                # as the Start menu starts it, where it lists it
+            if ("\\" + stem + ".exe") in cmd.lower() or label.lower().replace(" ", "") == stem:
+                return (label, cmd, False)
+        if not full or "\\windowsapps\\" in full.lower():      # (a Store app's own file cannot be started directly)
+            return None
+        return (stem.capitalize(), '"' + full + '"', False)
+    try:
+        exe = os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+        argv = [a for a in Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace").split("\0") if a]
+    except OSError:
+        return None
+    if not argv:
+        return None
+    script = next((a for a in argv if a.lower().endswith(".vml")), None)
+    if script:                                                 # a Visualised app, run from its form
+        stem = os.path.basename(script)[:-4]
+        if stem.lower() == "gmen":
+            return None
+        return (stem, shlex.join(argv), True)
+    if exe.lower() == "gmen":
+        return None
+    base = exe[:-7] if exe.endswith("-server") else exe        # (a terminal's windows belong to its server)
+    for label, cmd in apps:
+        first = os.path.basename((cmd.split() or [""])[0])
+        if first == base:
+            return (label, cmd, False)
+    if exe.startswith(("python", "bash", "sh", "node")):       # (a script: started as it was)
+        return (os.path.basename(argv[1] if len(argv) > 1 else exe), shlex.join(argv), False)
+    return (base, shlex.join(argv) if base == exe else base, False)
+
+
+def capture(name):
+    import re
+    import time
+    name = " ".join(re.sub(r"[^\w \-]", " ", name or "").split())[:30]
+    if not name:
+        return "ERROR a name is needed (letters, numbers, spaces)"
+    desk = desk_now()
+    if desk is None:
+        return "ERROR the windows cannot be read on this desktop"
+    menu = _menu_items()
+    if any(k.lower() == name.lower() and not c.lower().startswith("set ") for k, _, c in menu):
+        return f"ERROR {name} is already an item on the menu: choose another name"
+    members, lines, slots, skipped, unknown = [], {}, {}, 0, []
+    for win, pid in sorted(desk.look().items(), key=lambda kv: (desk.where(kv[0]) or [0, 0])[:2]):
+        title = " ".join(desk.title(win).split())
+        if not title:
+            continue
+        at = desk.where(win)
+        prog = _program_of(desk, win, pid)
+        if prog is None:
+            if not desk.kind(win).startswith("gmen") and "gmen" not in title.lower()[:5]:
+                unknown.append(title[:30])
+            continue
+        if at is None:                                         # (filling the screen, or put away: not placed)
+            skipped += 1
+            continue
+        label, cmd, vml = prog
+        label = " ".join(re.sub(r"[|;>=,]", " ", label).split())[:40] or "Program"
+        # one the menu already has, that keeps its own place: named as it is
+        own = None
+        for key, _, c in menu:
+            if c.lower().startswith(("place ", "set ", "@")) or key.lower().startswith(name.lower() + ">"):
+                continue
+            first = os.path.basename((c.split() or [""])[0])
+            if (vml and (key.rpartition(">")[2].lower() == label.lower() or first.lower() == label.lower())) or \
+                    (not vml and first == os.path.basename((cmd.split() or [""])[0]) and first not in ("bash", "sh", "python3", "explorer")):
+                own = key
+                break
+        if own or vml:
+            if not own:
+                lines.setdefault(label, f"{name} > {label} = {cmd}")
+            members.append(own.replace(">", " > ") if own else f"{name} > {label}")
+            continue
+        lines.setdefault(label, f"{name} > {label} = place {cmd}")
+        slots.setdefault(label, []).append(at)
+        members.append(f"{name} > {label}")
+    if not members:
+        return "ERROR nothing to save: no window here that gmen can start again" + (f" ({skipped} filling the screen)" if skipped else "")
+    # the menu: this desktop's old lines out, the new ones in at the end
+    try:
+        old = MENU.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        old = []
+    low = name.lower()
+    kept = [l for l in old if not (l.strip().lower().startswith(low + " >") or re.match(re.escape(low) + r"\s*=\s*set\s", l.strip().lower())
+                                   or l.strip().lower() == f"# desktop {low}")]
+    while kept and not kept[-1].strip():
+        kept.pop()
+    kept += ["", f"# desktop {name}"] + list(lines.values()) + [f"{name} = set " + ", ".join(members)]
+    tmp = MENU.with_suffix(".tmp")
+    tmp.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    os.replace(tmp, MENU)
+
+    def put(all_):
+        pre = "gnome:" if desk.name == "gnome" else ""
+        for k in [k for k in all_ if k.lower().startswith((pre + name + ">").lower())]:
+            del all_[k]
+        for label, where in slots.items():
+            all_[pre + name + ">" + label] = where[:SLOTS]
+    _places(put)
+    said = f"saved {name}: {len(members)} window" + ("" if len(members) == 1 else "s")
+    if skipped:
+        said += f"; {skipped} filling the screen left out"
+    if unknown:
+        said += "; not recognised: " + ", ".join(unknown[:3])
+    return said
+
+
 def place(key, command):
     import subprocess
     import time
@@ -491,6 +660,35 @@ def place(key, command):
         key = "gnome:" + key                                  # (the desktop's own measure: kept apart from X11's)
     if os.name == "nt":
         desk = next((d for d in (_Win(),) if d.ok()), None)
+    lock = None
+    if desk is not None:
+        import hashlib
+        lock = CACHE / ("place-" + hashlib.md5(key.encode("utf-8")).hexdigest()[:12] + ".lock")
+        waited = time.time()
+        while True:                                           # (one at a time for the same item: a set can start two
+            try:                                              # of it at once, and both would take the first place)
+                CACHE.mkdir(parents=True, exist_ok=True)
+                os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - lock.stat().st_mtime > 25 or time.time() - waited > 40:
+                        lock.unlink()
+                except OSError:
+                    pass
+                time.sleep(0.3)
+            except OSError:
+                lock = None
+                break
+
+    def unlock():
+        nonlocal lock
+        if lock is not None:
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+            lock = None
     before = desk.look() if desk else {}
     quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     if os.name == "nt":
@@ -501,6 +699,7 @@ def place(key, command):
     else:
         child = subprocess.Popen(command, shell=True, env=env, start_new_session=True, **quiet)
     if desk is None:
+        unlock()
         return 0
     # what the program is called, for one that hands its window to a copy already running (a browser): that window
     # belongs to the other copy, and is known only by being new and of that kind
@@ -509,6 +708,8 @@ def place(key, command):
     mine, began = {}, time.time()                            # window id -> {slot, at (where it last was), still (polls unmoved)}
     while True:
         time.sleep(0.5 if not mine else 1.5)
+        if mine or time.time() - began > 12:
+            unlock()                                            # (ours is in its place, or is not coming: the next may go)
         now = desk.look()
         gone = child.poll() is not None
         for win, pid in now.items():
@@ -599,6 +800,7 @@ def place(key, command):
                     all_[key] = slots[:SLOTS]
                 _places(put)
         if not mine and (child.poll() is not None or time.time() - began > 30) and time.time() - began > 12:
+            unlock()
             return 0                                          # nothing of ours on the screen (any more)
 
 
@@ -771,6 +973,9 @@ def list_apps():
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--gnome-addon"]:
         print("addon: " + gnome_addon((sys.argv[2:3] or ["status"])[0]))
+        sys.exit(0)
+    if sys.argv[1:2] == ["--capture"]:
+        print(capture(" ".join(sys.argv[2:])))
         sys.exit(0)
     if sys.argv[1:2] == ["--windows"]:                         # what is open here, one a line
         for w in open_windows() or []:

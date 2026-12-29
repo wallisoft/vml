@@ -18,7 +18,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.22
+Version=0.9.23
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -622,17 +622,27 @@ Text=To start something on one of them from this menu, add a line like:    Kodi 
 Parent=c
 Canvas.Left=20
 Canvas.Top=578
-Width=210
+Width=138
 Height=36
 IsVisible=false
 Content=‹ My menu
 OnClick=AsstBack
 
+@Button btnDeskSave
+Parent=c
+Canvas.Left=166
+Canvas.Top=578
+Width=138
+Height=36
+IsVisible=false
+Content=Save desktop…
+OnClick=DeskSave
+
 @Button btnPairOff
 Parent=c
-Canvas.Left=240
+Canvas.Left=312
 Canvas.Top=578
-Width=210
+Width=138
 Height=36
 IsVisible=false
 Content=Unlink all
@@ -935,7 +945,7 @@ Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ou
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
 Gmen.MINE = { "chkAddon", "chkOwn", "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents", "btnOthers" }
-Gmen.OTHERS = { "lblO1", "lblO2", "chkFamily", "chkFamilyWin", "btnPairCode", "txtPair", "btnPairJoin", "lblO3", "lstPeers", "lblO4", "btnOthersBack", "btnPairOff" }
+Gmen.OTHERS = { "lblO1", "lblO2", "chkFamily", "chkFamilyWin", "btnPairCode", "txtPair", "btnPairJoin", "lblO3", "lstPeers", "lblO4", "btnOthersBack", "btnDeskSave", "btnPairOff" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
                 "lblA4", "lstAct", "btnAsstBack", "btnAsstStop" }
@@ -1191,6 +1201,7 @@ if text ~= Gmen.Text then
   Vml("SetProperty", "txtItems", "Text", text)
   local n = Gmen.Render(text)
   Gmen.AsstWrite()
+  Gmen.FamWrite()
   Gmen.Hint("The menu file changed: read again, " .. n .. " on the menu.")
 elseif appsChanged then
   Gmen.Render(Gmen.Text)
@@ -1866,6 +1877,29 @@ end
 Gmen.closedSaid = true
 Gmen.Hint("Asked to close on " .. Gmen.peerAt .. ": " .. Gmen.Trim(got:sub(7)))
 Vml("RunScript", "PeerOpen")
+LUA
+
+@Script DeskSave
+Interpreter=lua
+<<LUA
+-- the desktop as it stands, kept as one menu item that brings it back (the launcher's --capture)
+if Gmen.SELF == "" then return Gmen.Hint("Saving a desktop needs gmen as installed.") end
+local name = Vml("PromptDialog", "Save this desktop", "A name for it (it becomes an item on your menu that opens these windows where they are now):", "Desk")
+name = Gmen.Trim(tostring(name or "")):gsub("[^%w _%-]", " ")
+name = Gmen.Trim(name)
+if name == "" then return end
+Vml("SetProperty", "txtLink", "Text", "")
+Gmen.Hint("Looking at what is open...")
+Vml("RunProcess", Gmen.SELF .. ' --capture "' .. name .. '"', "txtLink", "DeskSaved", "none")
+LUA
+
+@Script DeskSaved
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+if got == "" then return Gmen.Hint("Not saved: gmen could not look at the windows.") end
+Gmen.Hint((got:gsub("^ERROR%s*", "Not saved: "):gsub("^saved", "Saved")))
 LUA
 
 @Script AsstConsole
