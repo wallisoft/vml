@@ -18,7 +18,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.14
+Version=0.9.15
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -731,12 +731,20 @@ end
 
 function Gmen.Launch(it)
   -- A command that begins with the word place: its windows are put back where they were last (the launcher's
-  -- --place: Linux for now). Anywhere that cannot be done, the word is dropped and the program simply started.
+  -- --place). Anywhere that cannot be done, the word is dropped and the program simply started.
   local placed = it.cmd:match("^place%s+(.+)$")
   local key = (it.group and (it.group .. ">") or "") .. it.label
-  if placed and Gmen.SELF ~= "" and not WIN then
+  local how = Vml("GetSetting", "gmen.new") == "stack" and "stack" or "tile"
+  if placed and Gmen.SELF ~= "" and WIN then
+    -- (Windows' own rule for one argument: a quote is escaped, and backslashes just before one are doubled)
+    local function q(s)
+      s = s:gsub('(\\*)"', function(b) return b .. b .. '\\"' end)
+      s = s:gsub('(\\+)$', function(b) return b .. b end)
+      return '"' .. s .. '"'
+    end
+    Vml("RunProcess", Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed) .. " " .. how, "", "", "none")
+  elseif placed and Gmen.SELF ~= "" then
     local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
-    local how = Vml("GetSetting", "gmen.new") == "stack" and "stack" or "tile"
     Vml("RunProcess", "GMEN_NEW=" .. how .. " " .. Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed))
   else
     -- (Windows: the line as written, straight to Windows. Through a Unix shell, where one happens to be installed,

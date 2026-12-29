@@ -257,6 +257,152 @@ class _Gnome:
         return None
 
 
+class _Win:
+    """Windows: every window can be read and moved from outside, so nothing need be added (only a window of a
+    program run as administrator is out of reach, unless gmen is too)."""
+    name = "win"
+
+    def ok(self):
+        if os.name != "nt":
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes as wt
+            u, k = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+            try:
+                u.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))     # (real pixels, on every screen)
+            except (AttributeError, OSError):
+                pass
+            self.PROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+            u.EnumWindows.argtypes = [self.PROC, wt.LPARAM]
+            for f, args, res in (("IsWindowVisible", [wt.HWND], wt.BOOL), ("IsZoomed", [wt.HWND], wt.BOOL),
+                                 ("IsIconic", [wt.HWND], wt.BOOL), ("GetWindow", [wt.HWND, wt.UINT], wt.HWND),
+                                 ("GetWindowLongW", [wt.HWND, ctypes.c_int], wt.LONG),
+                                 ("GetWindowTextLengthW", [wt.HWND], ctypes.c_int),
+                                 ("GetClassNameW", [wt.HWND, wt.LPWSTR, ctypes.c_int], ctypes.c_int),
+                                 ("GetWindowThreadProcessId", [wt.HWND, ctypes.POINTER(wt.DWORD)], wt.DWORD),
+                                 ("GetWindowRect", [wt.HWND, ctypes.POINTER(wt.RECT)], wt.BOOL),
+                                 ("ShowWindow", [wt.HWND, ctypes.c_int], wt.BOOL),
+                                 ("SetWindowPos", [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                                   ctypes.c_int, wt.UINT], wt.BOOL),
+                                 ("MonitorFromPoint", [wt.POINT, wt.DWORD], wt.HANDLE),
+                                 ("GetMonitorInfoW", [wt.HANDLE, ctypes.c_void_p], wt.BOOL)):
+                getattr(u, f).argtypes, getattr(u, f).restype = args, res
+            k.OpenProcess.argtypes, k.OpenProcess.restype = [wt.DWORD, wt.BOOL, wt.DWORD], wt.HANDLE
+            k.QueryFullProcessImageNameW.argtypes = [wt.HANDLE, wt.DWORD, wt.LPWSTR, ctypes.POINTER(wt.DWORD)]
+            k.CloseHandle.argtypes = [wt.HANDLE]
+            k.CreateToolhelp32Snapshot.argtypes, k.CreateToolhelp32Snapshot.restype = [wt.DWORD, wt.DWORD], wt.HANDLE
+            self.c, self.wt, self.u, self.k, self.exe = ctypes, wt, u, k, {}
+            try:
+                self.dwm = ctypes.WinDLL("dwmapi")
+            except OSError:
+                self.dwm = None
+            return True
+        except (OSError, AttributeError, ImportError):
+            return False
+
+    def look(self):
+        c, wt, u = self.c, self.wt, self.u
+        found = {}
+
+        def each(hwnd, _):
+            try:
+                if not u.IsWindowVisible(hwnd) or u.GetWindow(hwnd, 4):          # (hidden, or another window's own)
+                    return True
+                if u.GetWindowLongW(hwnd, -20) & 0x80 or not u.GetWindowTextLengthW(hwnd):   # (a tool window; no title)
+                    return True
+                if self.dwm is not None:                                         # (there, but not shown: store apps)
+                    hid = wt.DWORD(0)
+                    self.dwm.DwmGetWindowAttribute(wt.HWND(hwnd), 14, c.byref(hid), 4)
+                    if hid.value:
+                        return True
+                pid = wt.DWORD(0)
+                u.GetWindowThreadProcessId(hwnd, c.byref(pid))
+                found[str(hwnd)] = int(pid.value)
+            except (OSError, ValueError):
+                pass
+            return True
+
+        self._each = self.PROC(each)                          # (kept: it must outlive the call)
+        u.EnumWindows(self._each, 0)
+        return found
+
+    def big(self, win):
+        return bool(self.u.IsZoomed(int(win)))
+
+    def where(self, win):
+        h = int(win)
+        if self.u.IsZoomed(h) or self.u.IsIconic(h):
+            return None
+        r = self.wt.RECT()
+        if not self.u.GetWindowRect(h, self.c.byref(r)) or r.right - r.left < 60 or r.bottom - r.top < 40:
+            return None
+        return [r.left, r.top, r.right - r.left, r.bottom - r.top]
+
+    def kind(self, win):
+        """The program's file name and the window's class, in small letters."""
+        c, wt, u, k = self.c, self.wt, self.u, self.k
+        h, pid = int(win), wt.DWORD(0)
+        u.GetWindowThreadProcessId(h, c.byref(pid))
+        name = self.exe.get(pid.value)
+        if name is None:
+            name, hp = "", k.OpenProcess(0x1000, False, pid.value)
+            if hp:
+                buf, n = c.create_unicode_buffer(1024), wt.DWORD(1024)
+                if k.QueryFullProcessImageNameW(hp, 0, buf, c.byref(n)):
+                    name = os.path.basename(buf.value)
+                k.CloseHandle(hp)
+            self.exe[pid.value] = name
+        cls = c.create_unicode_buffer(256)
+        u.GetClassNameW(h, cls, 256)
+        return (name + " " + cls.value).lower()
+
+    def put(self, win, x, y, w=None, h=None):
+        hw = int(win)
+        if self.u.IsZoomed(hw) or self.u.IsIconic(hw):
+            self.u.ShowWindow(hw, 9)                          # (back to an ordinary window first)
+        at = self.where(win) or [x, y, 800, 600]
+        self.u.SetWindowPos(hw, None, int(x), int(y), int(w or at[2]), int(h or at[3]), 0x0004 | 0x0010)
+
+    def room(self, x, y):
+        c, wt = self.c, self.wt
+
+        class INFO(c.Structure):
+            _fields_ = [("size", wt.DWORD), ("all", wt.RECT), ("work", wt.RECT), ("flags", wt.DWORD)]
+        mon = self.u.MonitorFromPoint(wt.POINT(int(x), int(y)), 2)
+        info = INFO()
+        info.size = c.sizeof(INFO)
+        if not mon or not self.u.GetMonitorInfoW(mon, c.byref(info)):
+            return None
+        return (info.work.left, info.work.top, info.work.right, info.work.bottom)
+
+    def family(self, root):
+        """root and every process started from it, however far down."""
+        c, wt, k = self.c, self.wt, self.k
+
+        class ENTRY(c.Structure):
+            _fields_ = [("size", wt.DWORD), ("usage", wt.DWORD), ("pid", wt.DWORD), ("heap", c.c_void_p),
+                        ("module", wt.DWORD), ("threads", wt.DWORD), ("parent", wt.DWORD), ("pri", wt.LONG),
+                        ("flags", wt.DWORD), ("exe", c.c_wchar * 260)]
+        kids, snap = {}, k.CreateToolhelp32Snapshot(0x2, 0)
+        if not snap or snap == wt.HANDLE(-1).value:
+            return {root}
+        e = ENTRY()
+        e.size = c.sizeof(ENTRY)
+        more = k.Process32FirstW(snap, c.byref(e))
+        while more:
+            kids.setdefault(int(e.parent), []).append(int(e.pid))
+            more = k.Process32NextW(snap, c.byref(e))
+        k.CloseHandle(snap)
+        out, todo = {root}, [root]
+        while todo:
+            for p in kids.get(todo.pop(), []):
+                if p not in out and p:
+                    out.add(p)
+                    todo.append(p)
+        return out
+
+
 def place(key, command):
     import subprocess
     import time
@@ -280,9 +426,17 @@ def place(key, command):
                 env, desk = dict(os.environ), None
     if desk is not None and desk.name == "gnome":
         key = "gnome:" + key                                  # (the desktop's own measure: kept apart from X11's)
+    if os.name == "nt":
+        desk = next((d for d in (_Win(),) if d.ok()), None)
     before = desk.look() if desk else {}
-    child = subprocess.Popen(command, shell=True, env=env, start_new_session=True,
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if os.name == "nt":
+        try:                                                  # (the line as written, straight to Windows)
+            child = subprocess.Popen(command, env=env, **quiet)
+        except OSError:                                       # (not a program: a document, a shortcut)
+            child = subprocess.Popen(command, shell=True, env=env, **quiet)
+    else:
+        child = subprocess.Popen(command, shell=True, env=env, start_new_session=True, **quiet)
     if desk is None:
         return 0
     # what the program is called, for one that hands its window to a copy already running (a browser): that window
@@ -297,9 +451,16 @@ def place(key, command):
         for win, pid in now.items():
             if win in before or win in mine:
                 continue
-            ours = _session(pid) == child.pid
-            if not ours and gone and not mine and prog and len(prog) > 2 and time.time() - began < 12:
-                ours = prog in desk.kind(win)                 # (handed over to the copy already running)
+            if os.name == "nt":
+                ours = pid in desk.family(child.pid)
+                if not ours and not mine and time.time() - began < 12:
+                    # (Windows hands over far more often: store apps, anything already open. A new window of
+                    # that program's name, or any new window once ours has gone or shown nothing for a while)
+                    ours = (len(prog) > 2 and prog.replace(".exe", "") in desk.kind(win)) or gone or time.time() - began > 2.5
+            else:
+                ours = _session(pid) == child.pid
+                if not ours and gone and not mine and prog and len(prog) > 2 and time.time() - began < 12:
+                    ours = prog in desk.kind(win)             # (handed over to the copy already running)
             if not ours:
                 continue
             at = desk.where(win)
@@ -539,6 +700,8 @@ if __name__ == "__main__":
         print(write_apps(), "programs listed in", APPS)
         sys.exit(0)
     if sys.argv[1:2] == ["--place"] and len(sys.argv) >= 4:
+        if sys.argv[4:5] and sys.argv[4] in ("tile", "stack"):   # (Windows: said here, there being no shell to set it)
+            os.environ["GMEN_NEW"] = sys.argv[4]
         sys.exit(place(sys.argv[2], sys.argv[3]))
     if sys.argv[1:2] == ["--agent"]:
         run_agent(sys.argv[2:])
