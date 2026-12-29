@@ -310,8 +310,17 @@ def place(key, command):
                 continue
             slots = [s for s in _places().get(key, []) if isinstance(s, list) and len(s) == 4]
             others = [desk.where(w) for w in now if w != win]
-            free = next((n for n, s in enumerate(slots)
-                         if not any(o and abs(o[0] - s[0]) <= NEAR and abs(o[1] - s[1]) <= NEAR for o in others)), None)
+            # (each open window holds one place only, the nearest: stacked places are closer together than NEAR, and
+            # a window in one of them must not also count as being in the next)
+            held = set()
+            for o in others:
+                if not o:
+                    continue
+                near = [(abs(o[0] - s[0]) + abs(o[1] - s[1]), n) for n, s in enumerate(slots)
+                        if n not in held and abs(o[0] - s[0]) <= NEAR and abs(o[1] - s[1]) <= NEAR]
+                if near:
+                    held.add(min(near)[1])
+            free = next((n for n in range(len(slots)) if n not in held), None)
             want = None
             if free is not None:                              # a place from before, with nothing in it: there
                 want = list(slots[free])
