@@ -1647,6 +1647,15 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             return
         self._kept[str(key)] = "" if value is None else str(value)
         try:
+            # (another copy of the app may be running and keeping its own things in the same file: what it has
+            # written since stays, and only this one key is changed, so neither wipes out the other's)
+            try:
+                there = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(there, dict):
+                    there[str(key)] = self._kept[str(key)]
+                    self._kept = there
+            except (OSError, ValueError):
+                pass
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_suffix(".tmp")
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
