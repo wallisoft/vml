@@ -1162,8 +1162,12 @@ was=$(dpkg-query -W -f='${Version}' "$PKG" 2>/dev/null)
 sudo -n true 2>/dev/null || { echo "SAY sudo wants a password there, so Bob cannot install"; exit 4; }
 d=$(mktemp -d) && cd "$d" || exit 9
 trap 'cd /; rm -rf "$d"' EXIT
-curl -fsSL --retry 2 -o app.deb "$URL" || { echo "SAY could not fetch it from GitHub"; exit 2; }
-echo "$SHA  app.deb" | sha256sum -c - >/dev/null 2>&1 || { echo "SAY the download does not match the release's checksum: not installed"; exit 3; }
+case "$URL" in                                                # (home:NAME, /PATH: a build Bob made and put there itself)
+  home:*) mv "$HOME/${URL#home:}" app.deb 2>/dev/null || { echo "SAY the build Bob copied over is not there"; exit 2; } ;;
+  /*) cp "$URL" app.deb || { echo "SAY the build is not where Bob left it"; exit 2; } ;;
+  *) curl -fsSL --retry 2 -o app.deb "$URL" || { echo "SAY could not fetch it from GitHub"; exit 2; } ;;
+esac
+echo "$SHA  app.deb" | sha256sum -c - >/dev/null 2>&1 || { echo "SAY it does not match the checksum (the release's, or the build's as Bob made it): not installed"; exit 3; }
 PKG=$(dpkg-deb -f app.deb Package); new=$(dpkg-deb -f app.deb Version); was=$(dpkg-query -W -f='${Version}' "$PKG" 2>/dev/null)
 # what is running of it now (by the program file, under /opt/PKG), and how the first of them was started and on which
 # desktop: to start it again just the same
@@ -1198,9 +1202,15 @@ function Entry { Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersi
 $e = Entry; $was = ''; if ($e) { $was = "$($e.DisplayVersion)" }
 if ($was -eq $ver) { Write-Host "SAY has $ver already"; exit 0 }
 $f = Join-Path $env:TEMP "bob-$name-Setup.exe"
-& curl.exe -fsSL --retry 2 -o $f $url
-if ($LASTEXITCODE -ne 0) { Write-Host 'SAY could not fetch it from GitHub'; exit 2 }
-if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $sha) { Remove-Item $f; Write-Host "SAY the download does not match the release's checksum: not installed"; exit 3 }
+if ($url -like 'home:*') {                                   # (a build Bob made and put there itself)
+    $src = Join-Path $env:USERPROFILE $url.Substring(5)
+    if (-not (Test-Path $src)) { Write-Host 'SAY the build Bob copied over is not there'; exit 2 }
+    Move-Item $src $f -Force
+} else {
+    & curl.exe -fsSL --retry 2 -o $f $url
+    if ($LASTEXITCODE -ne 0) { Write-Host 'SAY could not fetch it from GitHub'; exit 2 }
+}
+if ((Get-FileHash $f -Algorithm SHA256).Hash.ToLower() -ne $sha) { Remove-Item $f; Write-Host "SAY it does not match the checksum (the release's, or the build's as Bob made it): not installed"; exit 3 }
 # what is running of it now (by the program file, in its folder): stopped by number, and the first started again after
 $run = @(); $exe = $null
 if ($e -and $e.InstallLocation) {
@@ -1233,6 +1243,8 @@ def install_on(cfg_path, cfg, build):
     against the checksum GitHub holds, installs it, and starts the program again if it was running. Machine by machine,
     carrying on past one that is asleep; the last line says how many went well."""
     version = version_of(cfg_path, cfg)
+    if build.get("local"):
+        return install_local(cfg_path, cfg, build, version)
     rel = next((b for b in cfg.get("builds") or [] if b.get("kind") == "github" and (not build.get("from") or b["name"] == build["from"])), None)
     if rel is None:
         fail("an install takes a release: this recipe has no GitHub release build" + (f" called {build['from']!r}" if build.get("from") else ""))
@@ -1303,6 +1315,79 @@ def install_on(cfg_path, cfg, build):
     step(f"Done in {s // 60}m {s % 60:02d}s: {cfg.get('name')} {version} is on {', '.join(names)}")
 
 
+def install_local(cfg_path, cfg, build, version):
+    """Put a build made on your own machines onto them, with no release: the installer that build just left in its
+    results (a .deb from a Linux build, a Setup.exe from a Windows one) goes to each machine of that kind, is checked
+    there against the checksum of the file as Bob made it, installed, and the program started again if it was
+    running. Same version or not: this is for trying a change, so it installs over what is there."""
+    import hashlib
+    b = next((x for x in cfg.get("builds") or [] if x["name"] == build["local"]), None)
+    if b is None or b.get("kind", "compiled") != "compiled":
+        fail(f"{build['local']!r} is not one of this recipe's own builds of the program")
+    osn = (where(b)[1].get("os") or "linux").lower()
+    found = sorted(out_dir(cfg, b).glob("*.deb" if osn == "linux" else "*[Ss]etup.exe"), key=lambda f: f.stat().st_mtime)
+    if not found:
+        fail(f"{b['name']} has left no {'.deb' if osn == 'linux' else 'Setup.exe'} in {out_dir(cfg, b)}: build it first")
+    f = found[-1]
+    age = int(time.time() - f.stat().st_mtime)
+    h = hashlib.sha256()
+    with open(f, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    sha = h.hexdigest()
+    ms = machines()
+    names = [n for n in ms if (ms[n].get("os") or "linux").lower() == osn and str(ms[n].get("install", "")).lower() != "no"]
+    step(f"{cfg.get('name')} {version}: {f.name} (built {age // 60}m {age % 60:02d}s ago) onto {', '.join(names) or 'no machine'}")
+    good, bad, asleep = 0, [], []
+    for name in names:
+        m = ms[name]
+        print(f"  {name}: {f.name}…", flush=True)
+        if is_here(m):
+            url = str(f)
+        else:
+            there = f"bob-in-{f.name}"
+            c = subprocess.run(["scp", "-q", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", str(f), f"{m['host']}:{there}"],
+                               capture_output=True, text=True)
+            if c.returncode != 0:
+                print(f"  {name}: could not copy it there (asleep? or no key: see Machines)", flush=True)
+                asleep.append(name)
+                continue
+            url = "home:" + there
+        fill = lambda t: t.replace("%PKG%", cfg.get("package") or (cfg.get("name") or "").lower()).replace("%NAME%", cfg.get("name") or "") \
+                          .replace("%VER%", "(a local build)").replace("%URL%", url).replace("%SHA%", sha)
+        try:
+            if osn == "windows":
+                argv = [*SSH, m["host"], powershell(fill(PS_INSTALL))] if not is_here(m) else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", fill(PS_INSTALL)]
+                r = subprocess.run(argv, capture_output=True, text=True, timeout=600)
+            else:
+                r = subprocess.run(["bash", "-s"] if is_here(m) else [*SSH, m["host"], "bash -s"], input=fill(SH_INSTALL), capture_output=True, text=True, timeout=600)
+        except subprocess.TimeoutExpired:
+            print(f"  {name}: gave up after ten minutes", flush=True)
+            bad.append(name)
+            continue
+        say = next((l[4:].strip() for l in reversed((r.stdout or "").splitlines()) if l.startswith("SAY ")), "")
+        if r.returncode == 255 and not say:
+            say = "no answer over SSH (asleep? or no key: see Machines)"
+        elif not say:
+            say = "stopped without saying why: " + ((r.stderr or r.stdout or "").strip().splitlines() or ["?"])[-1][:160]
+        if say.count("|") == 2:
+            was, now, how = say.split("|")
+            say = f"{was} -> {now} {how}"
+        print(f"  {name}: {say}", flush=True)
+        if r.returncode == 0:
+            good += 1
+        elif r.returncode == 255:
+            asleep.append(name)
+        else:
+            bad.append(name)
+    s2 = int(time.time() - STARTED)
+    if asleep:
+        print(f"  not reached, so not done: {', '.join(asleep)} (Bob's Machines says why)", flush=True)
+    if bad:
+        fail(f"{good} of {len(names)} done; not {', '.join(bad)} ({s2}s)")
+    step(f"Done in {s2 // 60}m {s2 % 60:02d}s: this build of {cfg.get('name')} is on {', '.join(n for n in names if n not in asleep) or 'no machine'}")
+
+
 def _queue_build(a):
     """Hand a build to Bob's window instead of running it here: drop a job file Bob picks up, and open Bob if it's
     shut. So every build the API starts shows up live in Bob (what the person watches), not off in a headless shell."""
@@ -1347,6 +1432,7 @@ def main():
     ap.add_argument("--os", default="", help="(--machine-set: linux or windows)")
     ap.add_argument("--installs", default="", help="(--machine-set: no = releases are not put on this machine)")
     ap.add_argument("--install", action="store_true", help="put the project's released version on the machines (those not marked Install=no): what Bob's Auto install does after a release")
+    ap.add_argument("--install-local", metavar="BUILD", help="put what one of the project's own builds just made (its .deb or Setup.exe) on the machines of that kind, with no release")
     ap.add_argument("--machine-remove", metavar="NAME", help="take a machine off the list")
     ap.add_argument("--key", action="store_true", help="this computer's public SSH key, as JSON (--make: made if there is none)")
     ap.add_argument("--make", action="store_true")
@@ -1433,6 +1519,9 @@ def main():
         return
     if a.install:
         install_on(cfg_path, cfg, {"name": "Install", "kind": "install", "auto": True})
+        return
+    if a.install_local:
+        install_on(cfg_path, cfg, {"name": "Install", "kind": "install", "auto": True, "local": a.install_local})
         return
     build = next((b for b in cfg.get("builds") or [] if b["name"] == a.build), None)
     if build is None:

@@ -756,6 +756,11 @@ local run = Vml("RunScript", "Bob", args)
 if Vml("GetSetting", "bob_kind_" .. i) == "github" and not edge and Vml("GetProperty", "chkAuto", "IsChecked") == "true" then
     run = "{ " .. run .. " && " .. Vml("RunScript", "Bob", '--config "' .. Vml("GetSetting", "bob_config") .. '" --install') .. "; }"
 end
+-- a build of the program on your own machines, with Auto install ticked: what it made goes straight onto the
+-- machines of its kind (no release, no version to raise): for trying a change
+if Vml("GetSetting", "bob_kind_" .. i) == "compiled" and not edge and Vml("GetProperty", "chkAuto", "IsChecked") == "true" then
+    run = "{ " .. run .. " && " .. Vml("RunScript", "Bob", '--config "' .. Vml("GetSetting", "bob_config") .. '" --install-local "' .. Vml("GetSetting", "bob_bname_" .. i) .. '"') .. "; }"
+end
 local cmd = 'mkdir -p "$HOME/.cache/bob/logs" && set -o pipefail && ' .. run .. ' 2>&1 | tee "' .. log .. '"'
 local pid = Vml("RunProcess", cmd, "log" .. i, "Done" .. i)
 Vml("SetSetting", "bob_pid_" .. i, pid or "")
