@@ -293,6 +293,11 @@ class _Win:
             k.CloseHandle.argtypes = [wt.HANDLE]
             k.CreateToolhelp32Snapshot.argtypes, k.CreateToolhelp32Snapshot.restype = [wt.DWORD, wt.DWORD], wt.HANDLE
             self.c, self.wt, self.u, self.k, self.exe = ctypes, wt, u, k, {}
+            try:                                              # (Windows shows a busy pointer for a program that has
+                seen = wt.MSG()                               # started and not yet looked for a message: this one
+                u.PeekMessageW(ctypes.byref(seen), None, 0, 0, 0)   # never shows a window, so it looks once, now)
+            except (AttributeError, OSError):
+                pass
             try:
                 self.dwm = ctypes.WinDLL("dwmapi")
             except OSError:

@@ -127,6 +127,9 @@ def run(name, label, yes):
         argv = [str(x) for x in me] + ["--place", key, placed.group(1)]
         if os.name == "nt":
             more["creationflags"] = 0x00000200 | 0x00000008
+            quiet = subprocess.STARTUPINFO()                  # (no busy pointer for the helper: it shows no window)
+            quiet.dwFlags |= 0x00000080                       # STARTF_FORCEOFFFEEDBACK
+            more["startupinfo"] = quiet
         else:
             more["start_new_session"] = True
     elif os.name == "nt":                                     # (its own window group, so it outlives whoever asked)
