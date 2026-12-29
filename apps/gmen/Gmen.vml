@@ -9,7 +9,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.1
+Version=0.9.2
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
