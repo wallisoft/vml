@@ -34,6 +34,7 @@ while [ $# -gt 0 ]; do
     --maintainer) MAINTAINER="$2"; shift 2;;
     --categories) CATEGORIES="$2"; shift 2;;
     --depends) DEPENDS="$2"; shift 2;;
+    --recommends) RECOMMENDS="$2"; shift 2;;
     --replaces) REPLACES="$2"; shift 2;;
     --url) URL="$2"; shift 2;;
     --license) LICENSE="$2"; shift 2;;
@@ -110,6 +111,7 @@ if [ "$WANT_DEB" = 1 ]; then
     echo "Maintainer: $MAINTAINER"
     echo "Installed-Size: $SIZE_KB"
     [ -n "$DEPENDS" ] && echo "Depends: $DEPENDS"
+    [ -n "${RECOMMENDS:-}" ] && echo "Recommends: $RECOMMENDS"
     [ -n "$REPLACES" ] && { echo "Conflicts: $REPLACES"; echo "Replaces: $REPLACES"; }
     echo "Section: utils"
     echo "Priority: optional"

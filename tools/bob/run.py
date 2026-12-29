@@ -1180,6 +1180,10 @@ for p in $pids; do pp=$(ps -o ppid= -p "$p" | tr -d ' '); case " $pids " in *" $
 mine=""; a=$$; while [ -n "$a" ] && [ "$a" -gt 1 ]; do case " $pids " in *" $a "*) mine=1;; esac; a=$(ps -o ppid= -p "$a" | tr -d ' '); done
 [ -n "$top" ] && { cp "/proc/$top/environ" env0; cp "/proc/$top/cmdline" cmd0; }
 sudo -n dpkg -i app.deb >dpkg.log 2>&1 || { echo "SAY dpkg would not install it: $(tail -1 dpkg.log)"; exit 5; }
+# what it recommends (it works without them, better with): put in too if not there, quietly, and no failure if not
+rec=$(dpkg-deb -f app.deb Recommends 2>/dev/null | tr ',' ' '); need=""
+for q in $rec; do dpkg-query -W -f='${Status}' "$q" 2>/dev/null | grep -q "install ok installed" || need="$need $q"; done
+[ -n "$need" ] && sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y -q $need >/dev/null 2>&1
 r="(it was not running)"
 if [ -n "$mine" ]; then r="(it is the program running this: start it again yourself)"
 elif [ -n "$top" ]; then

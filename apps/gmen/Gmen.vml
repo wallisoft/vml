@@ -4,6 +4,8 @@
 #     Group > Label = command      an item inside a submenu called Group
 #     -                            a line across the menu
 #     # anything                   a note
+#     Label = set A, B, Group > C  several at once: each name is another item of this menu (a desktop to open in one
+#                                  go; with place on those items, each window goes where it was)
 #     Label = @apps                every program on this computer (the list is made when gmen starts): one line on
 #                                  the tray, which opens the window on them, with a box to type a few letters in.
 #                                  One started from there joins the recent ones at the top; pick it there and
@@ -15,7 +17,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.6
+Version=0.9.7
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -71,6 +73,12 @@ Watermark=Find: a few letters of anything on the menu, or of any program
 TextChanged=Find
 OnKeyDown=FindKey
 Text=
+
+@Timer tmrWatch
+Parent=c
+Interval=2500
+IsEnabled=true
+OnTick=Watch
 
 @ListBox lstMenu
 Parent=c
@@ -581,6 +589,10 @@ function Gmen.Render(text)
       for _, a in ipairs(it.all) do byKey[it.label .. ">" .. a.label] = byKey[it.label .. ">" .. a.label] or a end
     end
   end
+  Gmen.ByKey, Gmen.ByLabel = byKey, {}
+  for _, it in ipairs(items) do
+    if not it.sep and not it.apps and not Gmen.ByLabel[it.label] then Gmen.ByLabel[it.label] = it end
+  end
   for _, k in ipairs(Gmen.Recent()) do
     local it = byKey[k]
     if it and not Gmen.RecentMap[it.label] then
@@ -648,6 +660,31 @@ function Gmen.Run(it)
     Vml("ShowForm", "Gmen")
     return hint(it.label .. ": " .. #(it.all or {}) .. " programs. Type a few letters above to narrow them down.")
   end
+  local key = (it.group and (it.group .. ">") or "") .. it.label
+  local said = "Started: " .. it.label
+  local several = it.cmd:match("^set%s+(.+)$")
+  if several then                                            -- several at once, each by its name on this menu
+    local n, missing = 0, {}
+    for name in (several .. ","):gmatch("%s*(.-)%s*,") do
+      if name ~= "" then
+        local k = (name:gsub("%s*>%s*", ">"))
+        local one = (Gmen.ByKey or {})[k] or (Gmen.ByLabel or {})[k]
+        if one and not one.apps and not one.cmd:match("^set%s") then Gmen.Launch(one); n = n + 1 else missing[#missing + 1] = name end
+      end
+    end
+    said = it.label .. ": started " .. n .. (#missing > 0 and (". Not on the menu: " .. table.concat(missing, ", ")) or "")
+  else
+    Gmen.Launch(it)
+  end
+  local keys = { key }
+  for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
+  Vml("SetSetting", "gmen.recent", table.concat(keys, "\n"))
+  Gmen.Unfind()                                              -- (found and started: back to the menu, with it at the top)
+  Gmen.Render(Gmen.Text)
+  hint(said)
+end
+
+function Gmen.Launch(it)
   -- A command that begins with the word place: its windows are put back where they were last (the launcher's
   -- --place: Linux for now). Anywhere that cannot be done, the word is dropped and the program simply started.
   local placed = it.cmd:match("^place%s+(.+)$")
@@ -660,12 +697,6 @@ function Gmen.Run(it)
     -- "cmd /c" and a path's backslashes are both changed on the way, and where none is, nothing starts at all.)
     Vml("RunProcess", placed or it.cmd, "", "", WIN and "none" or "bash")
   end
-  local keys = { key }
-  for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
-  Vml("SetSetting", "gmen.recent", table.concat(keys, "\n"))
-  Gmen.Unfind()                                              -- (found and started: back to the menu, with it at the top)
-  Gmen.Render(Gmen.Text)
-  hint("Started: " .. it.label)
 end
 
 function Gmen.Save(text)
@@ -880,6 +911,31 @@ if key == "Escape" then
   Gmen.Unfind(); Gmen.Render(Gmen.Text)
 elseif (key == "Return" or key == "Enter") and Gmen.find and Gmen.Rows[1] then
   Gmen.Run(Gmen.Rows[1])
+end
+LUA
+
+@Script Watch
+Interpreter=lua
+<<LUA
+-- every few seconds: the menu file, or the list of this computer's programs, changed by something else (an editor,
+-- a script, the list brought up to date behind the window)? Then the menu is read again, with no restart.
+if not Gmen.Text or Gmen.adding then return end
+local function there(p) local e = Vml("FileExists", p); return e == true or e == "true" or e == "True" end
+local apps = there(Gmen.DIR .. "/apps.txt") and (Vml("FileRead", Gmen.DIR .. "/apps.txt") or "") or ""
+local first = Gmen.AppsSeen == nil
+local appsChanged = not first and apps ~= Gmen.AppsSeen
+Gmen.AppsSeen = apps
+if not there(Gmen.FILE) then return end
+local text = Vml("FileRead", Gmen.FILE) or ""
+if Gmen.Trim(text) == "" then return end
+if text ~= Gmen.Text then
+  if (Vml("GetProperty", "txtItems", "Text") or "") ~= Gmen.Text then return end   -- (being edited here: left alone)
+  Vml("SetProperty", "txtItems", "Text", text)
+  local n = Gmen.Render(text)
+  Gmen.AsstWrite()
+  Gmen.Hint("The menu file changed: read again, " .. n .. " on the menu.")
+elseif appsChanged then
+  Gmen.Render(Gmen.Text)
 end
 LUA
 

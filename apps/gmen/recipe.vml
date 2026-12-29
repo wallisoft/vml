@@ -11,6 +11,7 @@ Package=gmen
 Description=A menu of your own in the tray: your programs and commands, one click away
 Installer=../../packaging/gmen/gmen.iss
 Launcher=launch.py
+Recommends=wmctrl, xdotool
 # the part that answers an assistant travels inside (TopCat's agent, and gmen's own worker): one exe is all of it
 Nuitka=--include-data-file=tools/topcat/agent.py=gmen/agent.py --include-data-file=tools/gmen/gmen_api.py=gmen/gmen_api.py
 # and TopCat's window, which gmen opens as its console

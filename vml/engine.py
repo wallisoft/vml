@@ -163,6 +163,45 @@ QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 """
 
 
+def _x11_to_front(widget):
+    """Linux, through X11 (XWayland included): ask the desktop to bring this window forward the way a taskbar does.
+    A program asking for itself is refused there when the click was somewhere else (a tray icon, a dock), which
+    left a window shown from its tray menu sitting behind the others. Anything amiss: nothing happens."""
+    if not sys.platform.startswith("linux"):
+        return False
+    try:
+        from PySide6.QtWidgets import QApplication
+        if QApplication.platformName() != "xcb":
+            return False
+        import ctypes
+        import ctypes.util
+        from ctypes import c_char_p, c_int, c_long, c_ulong, c_void_p
+        wid = int(widget.window().winId())
+        x = ctypes.cdll.LoadLibrary(ctypes.util.find_library("X11") or "libX11.so.6")
+        x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = c_void_p, [c_char_p]
+        d = x.XOpenDisplay(None)
+        if not d:
+            return False
+
+        class Ev(ctypes.Structure):
+            _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p), ("window", c_ulong),
+                        ("message_type", c_ulong), ("format", c_int), ("data", c_long * 5), ("pad", c_long * 24)]
+        x.XInternAtom.restype, x.XInternAtom.argtypes = c_ulong, [c_void_p, c_char_p, c_int]
+        x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = c_ulong, [c_void_p]
+        x.XSendEvent.argtypes = [c_void_p, c_ulong, c_int, c_long, c_void_p]
+        x.XFlush.argtypes = x.XCloseDisplay.argtypes = [c_void_p]
+        ev = Ev()
+        ev.type, ev.send_event, ev.display, ev.window, ev.format = 33, 1, d, wid, 32      # (a ClientMessage)
+        ev.message_type = x.XInternAtom(d, b"_NET_ACTIVE_WINDOW", 0)
+        ev.data[0] = 2                                           # (from a pager: the user's own doing)
+        x.XSendEvent(d, x.XDefaultRootWindow(d), 0, (1 << 20) | (1 << 19), ctypes.byref(ev))
+        x.XFlush(d)
+        x.XCloseDisplay(d)
+        return True
+    except Exception:
+        return False
+
+
 class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, SteppingCommands):
     log_line = staticmethod(log)
 
@@ -3607,8 +3646,12 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
     def cmd_ShowForm(self, name):
         w = self._form_window(name)
         if w is not None:
+            if w.widget.isMinimized():
+                w.widget.showNormal()
             w.widget.show()
             w.widget.raise_()
+            w.widget.activateWindow()
+            _x11_to_front(w.widget)
             return True
         return False
 

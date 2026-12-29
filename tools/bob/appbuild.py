@@ -322,6 +322,8 @@ def compiled(recipe, out):
             lp_cmd += ["--icon", str(lp_icon)]
         if recipe.get("depends"):
             lp_cmd += ["--depends", recipe.get("depends")]
+        if recipe.get("recommends"):                         # (it works without them: asked for, not insisted on)
+            lp_cmd += ["--recommends", recipe.get("recommends")]
         if recipe.get("replaces"):
             lp_cmd += ["--replaces", recipe.get("replaces")]
         if run(lp_cmd, log=build / f"{slug}-linuxpkg.log") == 0:
