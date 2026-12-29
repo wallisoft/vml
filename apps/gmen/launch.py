@@ -397,6 +397,11 @@ def gnome_addon(what):
             return "failed"
         if not mark(True):
             return "failed"
+        # GNOME turns every user add-on off after a crash of the desktop, and leaves them off: the tick asks for
+        # this one, so that switch goes back (it is the desktop's ordinary setting)
+        if _out("gsettings", "get", "org.gnome.shell", "disable-user-extensions").strip() == "true":
+            subprocess.call(["gsettings", "set", "org.gnome.shell", "disable-user-extensions", "false"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     elif what == "off":
         mark(False)
         return "off"

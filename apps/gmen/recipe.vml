@@ -14,6 +14,8 @@ Launcher=launch.py
 Recommends=wmctrl, xdotool
 # the part that answers an assistant travels inside (TopCat's agent, and gmen's own worker): one exe is all of it
 Nuitka=--include-data-file=tools/topcat/agent.py=gmen/agent.py --include-data-file=tools/gmen/gmen_api.py=gmen/gmen_api.py
+# the GNOME add-on (a sub-folder: the project's own files are only the top level, so it is named here)
+Nuitka=--include-data-dir=apps/gmen/gnome=gmen/gnome
 # and TopCat's window, which gmen opens as its console
 Nuitka=--include-data-file=apps/topcat/TopCat.vml=gmen/topcat/TopCat.vml --include-data-file=apps/topcat/TopCat.vmlproj=gmen/topcat/TopCat.vmlproj --include-data-file=apps/topcat/topcat.lua=gmen/topcat/topcat.lua --include-data-file=apps/topcat/topcat.png=gmen/topcat/topcat.png --include-data-file=apps/topcat/topcat.svg=gmen/topcat/topcat.svg
 
