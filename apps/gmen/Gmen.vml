@@ -11,18 +11,19 @@
 #                                  One started from there joins the recent ones at the top; pick it there and
 #                                  Save item, and it is on the menu for good.
 #     Label = place command        the same, and its windows open where they were last left (Linux, with wmctrl and
-#                                  xdotool; each item keeps a few places, and a new window takes the first free one)
+#                                  xdotool; each item keeps a few places, and a new window takes the first free one;
+#                                  with them all taken it goes beside the last or stacked on it: the window's tick)
 # Wayland included: launching needs none of the window control Wayland forbids. (Remembering where windows go is a
 # later job, for Windows and X11.) Menus for AI assistants live beside it in ~/.config/gmen/agents (see api.vml).
 
 @Window Gmen
 Title=gmen
-Version=0.9.7
+Version=0.9.8
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
 Width=470
-Height=660
+Height=694
 AppBar=true
 OnOpened=Start
 OnClosing=Closing
@@ -214,7 +215,7 @@ OnClick=ItemSave
 @TextBlock lblEdit
 Parent=c
 Canvas.Left=20
-Canvas.Top=500
+Canvas.Top=526
 Width=430
 Height=30
 TextWrapping=Wrap
@@ -222,10 +223,29 @@ FontSize=11
 Foreground=#8B8A99
 Text=Pick an item to change it, or Add a new one. Sub-menu empty: it goes on the main menu.
 
+@CheckBox chkPlace
+Parent=c
+Canvas.Left=96
+Canvas.Top=499
+Width=354
+Height=24
+Foreground=#D1D5DB
+Content=Remember where its windows go
+
+@CheckBox chkTile
+Parent=c
+Canvas.Left=20
+Canvas.Top=590
+Width=430
+Height=26
+Foreground=#D1D5DB
+Content=A window with no free place opens beside the last (off: stacked)
+OnClick=Tile
+
 @CheckBox chkBoot
 Parent=c
 Canvas.Left=20
-Canvas.Top=536
+Canvas.Top=560
 Width=430
 Height=26
 Foreground=#D1D5DB
@@ -235,7 +255,7 @@ OnClick=Boot
 @Button btnText
 Parent=c
 Canvas.Left=20
-Canvas.Top=578
+Canvas.Top=626
 Width=210
 Height=36
 Content=Edit as text…
@@ -244,7 +264,7 @@ OnClick=TextPage
 @Button btnAgents
 Parent=c
 Canvas.Left=240
-Canvas.Top=578
+Canvas.Top=626
 Width=210
 Height=36
 Content=Assistants…
@@ -691,7 +711,8 @@ function Gmen.Launch(it)
   local key = (it.group and (it.group .. ">") or "") .. it.label
   if placed and Gmen.SELF ~= "" and not WIN then
     local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
-    Vml("RunProcess", Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed))
+    local how = Vml("GetSetting", "gmen.new") == "tile" and "tile" or "stack"
+    Vml("RunProcess", "GMEN_NEW=" .. how .. " " .. Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed))
   else
     -- (Windows: the line as written, straight to Windows. Through a Unix shell, where one happens to be installed,
     -- "cmd /c" and a path's backslashes are both changed on the way, and where none is, nothing starts at all.)
@@ -710,7 +731,7 @@ end
 -- started with --agent) answers for one menu, written for it, and nothing else. Its lines go straight to the list.
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
-Gmen.MINE = { "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
+Gmen.MINE = { "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
@@ -738,7 +759,13 @@ end
 function Gmen.Fill(it)
   Gmen.filling = true
   Vml("SetProperty", "txtTitle", "Text", it and it.label or "")
-  Vml("SetProperty", "txtCmd", "Text", it and it.cmd or "")
+  -- (the word place at the front of a command is the tick box; a program picked from all of them gets it ticked,
+  -- but not a Mozilla one: a second copy asked for through the X11 layer cannot hand over to one already open)
+  local cmd = it and it.cmd or ""
+  local placed = cmd:match("^place%s+(.+)$")
+  local tick = placed ~= nil or (it ~= nil and it.auto == true and not WIN and not cmd:lower():find("firefox") and not cmd:lower():find("thunderbird"))
+  Vml("SetProperty", "txtCmd", "Text", placed or cmd)
+  Vml("SetProperty", "chkPlace", "IsChecked", tick and "true" or "false")
   Vml("SetProperty", "txtGroup", "Text", it and not it.auto and it.group or "")
   Gmen.filling = false
 end
@@ -859,6 +886,7 @@ if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" and Gmen.Asst
   Gmen.Render(text)                                          -- (the tray says that it is on)
 end
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
+Vml("SetProperty", "chkTile", "IsChecked", Vml("GetSetting", "gmen.new") == "tile" and "true" or "false")
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
 Vml("RunScript", "DockAsk")
 LUA
@@ -963,6 +991,14 @@ elseif Gmen.Map[what] then
 elseif Gmen.RecentMap[what] then
   Gmen.Run(Gmen.RecentMap[what])
 end
+LUA
+
+@Script Tile
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkTile", "IsChecked") or "") == "true"
+Vml("SetSetting", "gmen.new", on and "tile" or "stack")
+Vml("SetProperty", "lblHint", "Text", on and "A window with nowhere of its own to go will open beside the last one." or "A window with nowhere of its own to go will open on the last one, a step across.")
 LUA
 
 @Script Boot
@@ -1240,6 +1276,8 @@ local group = Gmen.Clean(Vml("GetProperty", "txtGroup", "Text") or "")
 if title == "" then return Gmen.Hint("It needs a title.") end
 if title:find("=", 1, true) or group:find("=", 1, true) then return Gmen.Hint("A title can't have = in it.") end
 if cmd == "" then return Gmen.Hint("It needs a command: what should it start?") end
+cmd = cmd:match("^place%s+(.+)$") or cmd
+if (Vml("GetProperty", "chkPlace", "IsChecked") or "") == "true" and cmd ~= "@apps" and not cmd:match("^set%s") then cmd = "place " .. cmd end
 local line = (group ~= "" and (group .. " > ") or "") .. title .. " = " .. cmd
 local lines, it = Gmen.Lines(), Gmen.Sel()
 if Gmen.adding or not it or not it.line then               -- (one from "all programs" becomes a line of its own)

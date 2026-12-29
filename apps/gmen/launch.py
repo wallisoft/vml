@@ -142,6 +142,14 @@ def _where(win):
         return None
 
 
+def _screen():
+    try:
+        w, h = _out("xdotool", "getdisplaygeometry").split()[:2]
+        return int(w), int(h)
+    except ValueError:
+        return None
+
+
 def _session(pid):
     try:
         return int(Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[3])
@@ -176,6 +184,12 @@ def place(key, command):
                             ("SDL_VIDEODRIVER", "x11"), ("ELECTRON_OZONE_PLATFORM_HINT", "x11")):
             env.setdefault(name, value)
     able = os.name != "nt" and env.get("DISPLAY") and shutil.which("wmctrl") and shutil.which("xdotool")
+    # (a Mozilla program already open: a second copy through the X11 layer cannot hand over to it and hangs. Started
+    # plainly it opens a window of the one running, which is not ours to place.)
+    low = command.lower()
+    for moz in ("firefox", "thunderbird", "librewolf"):
+        if moz in low and os.name != "nt" and _out("pgrep", "-x", moz).strip():
+            env, able = dict(os.environ), False
     before = _windows() if able else {}
     child = subprocess.Popen(command, shell=True, env=env, start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -200,8 +214,20 @@ def place(key, command):
                 _out("xdotool", "windowsize", str(int(win, 16)), str(w), str(h))
                 _out("xdotool", "windowmove", str(int(win, 16)), str(x), str(y))
                 at = _where(win) or at
-            elif len(slots) < SLOTS:
-                free = len(slots)
+            else:
+                if slots:                                     # every place it has had is taken: beside the last, or stacked
+                    lx, ly, lw, lh = slots[-1]
+                    spot, big = None, _screen()
+                    if os.environ.get("GMEN_NEW") == "tile" and big:
+                        if lx + lw + 8 + at[2] <= big[0]:
+                            spot = (lx + lw + 8, ly)
+                        elif ly + lh + 8 + at[3] <= big[1]:
+                            spot = (lx, ly + lh + 8)
+                    spot = spot or (lx + 32, ly + 32)
+                    _out("xdotool", "windowmove", str(int(win, 16)), str(spot[0]), str(spot[1]))
+                    at = _where(win) or at
+                if len(slots) < SLOTS:
+                    free = len(slots)
             mine[win] = {"slot": free, "at": at, "still": 0}
         for win in list(mine):
             if win not in now:                                # closed: its place stays in the history
