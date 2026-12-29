@@ -1652,7 +1652,11 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
     PLACE = "vml.place"
 
     def remembers_place(self, node, w):
-        """Put an app's first window back where it was last closed, and keep watch on where it goes from now on.
+        """Put an app's first window back where it was last, and keep watch on where it goes from now on. An app
+        keeps several places (up to six): a second copy opened while the first is running takes the next place it
+        has had, so two that were side by side come back side by side. With every place it has had taken, a new
+        copy opens beside the last one if there is room on that screen, else a step down and across from it (the
+        user's preference new_windows: tile, the default, or stack, which always steps).
         Only for an app run by itself (it keeps its settings), unless its window says RememberPlace=false. A place
         that is no longer on any screen is let go. Where the desktop will not let a program place its own window
         (Wayland, natively), the size still comes back. Returns "maximised" if that is how it was left."""
@@ -1664,53 +1668,103 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         from PySide6.QtGui import QGuiApplication
         can_place = QGuiApplication.platformName() != "wayland"
         sizable = str(node.props.get("Resizable", "true")).lower() != "false"
-        was = [int(n) for n in re.findall(r"-?\d+", str(getattr(self, "_kept", {}).get(self.PLACE, "")))]
-        left = ""
-        engine, held = self, {"at": was[:4] if len(was) == 5 else None, "shift": None}
-        open_key = self.PLACE + ".open"                      # where each copy of the app now running has its window
+        engine, places_key, open_key, most = self, self.PLACE + "s", self.PLACE + ".open", 6
 
-        def others():
+        def fresh():
+            """The file as it is now (another copy of the app may have written to it since)."""
             try:
-                d = json.loads(str(getattr(engine, "_kept", {}).get(open_key) or "{}"))
-            except ValueError:
-                d = {}
-            if not isinstance(d, dict):
-                return {}
-            return {p: v for p, v in d.items() if str(p).isdigit() and int(p) != os.getpid() and isinstance(v, list)
-                    and len(v) == 2 and _pid_alive(int(p))}
+                d = json.loads(engine._kept_path.read_text(encoding="utf-8"))
+                return d if isinstance(d, dict) else {}
+            except (OSError, ValueError):
+                return dict(getattr(engine, "_kept", {}) or {})
 
-        if len(was) == 5:
-            x, y, wide, high, big = was
+        def places(d):
+            try:
+                got = json.loads(str(d.get(places_key) or "[]"))
+            except ValueError:
+                got = []
+            got = [[int(n) for n in g] for g in got if isinstance(g, list) and len(g) == 5] if isinstance(got, list) else []
+            if not got:                                      # (before there were several: the one place it kept)
+                one = [int(n) for n in re.findall(r"-?\d+", str(d.get(engine.PLACE, "")))]
+                if len(one) == 5:
+                    got = [one]
+            return got[:most]
+
+        def others(d):
+            """Which place each other running copy has: {pid: index}."""
+            try:
+                got = json.loads(str(d.get(open_key) or "{}"))
+            except ValueError:
+                got = {}
+            if not isinstance(got, dict):
+                return {}
+            return {p: v for p, v in got.items() if str(p).isdigit() and int(p) != os.getpid()
+                    and isinstance(v, int) and _pid_alive(int(p))}
+
+        def on_a_screen(x, y, wide):
+            grip = QPoint(x + min(wide, w.width()) // 2, y + 12)       # (the middle of its top edge: what one drags it by)
+            return any(sc.availableGeometry().contains(grip) for sc in QGuiApplication.screens())
+
+        d = fresh()
+        slots, taken = places(d), set(others(d).values())
+        mine = next((i for i in range(len(slots)) if i not in taken), None)
+        left = ""
+        if mine is not None:                                 # a place it has had, with no copy in it now
+            x, y, wide, high, big = slots[mine]
             if sizable and 120 <= wide <= 10000 and 80 <= high <= 10000:
                 w.resize(wide, high)
-            grip = QPoint(x + min(wide, w.width()) // 2, y + 12)       # (the middle of its top edge: what one drags it by)
-            if can_place and any(s.availableGeometry().contains(grip) for s in QGuiApplication.screens()):
-                # another copy already there: a step down and across from it, so that both can be seen (and the
-                # place remembered stays the first one's, unless this one is then moved)
-                there, px, py = list(others().values()), x, y
-                for _ in range(8):
-                    if not any(abs(int(o[0]) - px) <= 24 and abs(int(o[1]) - py) <= 24 for o in there):
-                        break
-                    px, py = px + 32, py + 32
-                w.move(px, py)
-                if (px, py) != (x, y):
-                    held["shift"] = (px, py, x, y)
+            if can_place and on_a_screen(x, y, wide):
+                w.move(x, y)
             left = "maximised" if big else ""
+        elif slots:                                          # every one of them taken: beside the last, or stepped from it
+            x, y, wide, high, _big = slots[-1]
+            if sizable and 120 <= wide <= 10000 and 80 <= high <= 10000:
+                w.resize(wide, high)
+            if can_place:
+                try:
+                    from . import licences
+                    how = str(licences.load_prefs().get("new_windows", "tile")).lower()
+                except Exception:
+                    how = "tile"
+                spot = None
+                if how != "stack":
+                    scr = next((sc.availableGeometry() for sc in QGuiApplication.screens()
+                                if sc.availableGeometry().contains(QPoint(x + wide // 2, y + 12))), None)
+                    if scr is not None:
+                        if x + wide + 10 + w.width() <= scr.right():
+                            spot = (x + wide + 10, y)
+                        elif y + high + 44 + w.height() <= scr.bottom():
+                            spot = (x, y + high + 44)
+                        elif x - 10 - w.width() >= scr.left():
+                            spot = (x - 10 - w.width(), y)
+                if spot is None:
+                    spot = (x + 32, y + 32)
+                if on_a_screen(spot[0], spot[1], w.width()):
+                    w.move(*spot)
+            mine = len(slots) if len(slots) < most else None
+        else:
+            mine = 0                                         # the first time: wherever the desktop puts it
 
         def keep():
-            if w.isMinimized() or not w.isVisible():
+            if w.isMinimized() or not w.isVisible() or mine is None:
                 return
+            now = fresh()
+            slots = places(now)
+            at = slots[mine][:4] if mine < len(slots) else None
             if not (w.isMaximized() or w.isFullScreen()):
-                at, sh = [w.x(), w.y(), w.width(), w.height()], held["shift"]
-                if sh and abs(at[0] - sh[0]) <= 2 and abs(at[1] - sh[1]) <= 2:
-                    held["at"] = [sh[2], sh[3], at[2], at[3]]
-                else:
-                    held["shift"], held["at"] = None, at
-                now = others()
-                now[str(os.getpid())] = [w.x(), w.y()]
-                engine._keep(open_key, json.dumps(now))
-            if held["at"]:
-                engine._keep(engine.PLACE, ",".join(map(str, held["at"])) + "," + ("1" if w.isMaximized() else "0"))
+                at = [w.x(), w.y(), w.width(), w.height()]
+            if at is None:
+                return
+            row = at + [1 if w.isMaximized() else 0]
+            while len(slots) <= mine:
+                slots.append(list(row))
+            slots[mine] = row
+            engine._keep(places_key, json.dumps(slots[:most]))
+            if mine == 0:                                    # (the one place of before: still kept, for an older Visualised)
+                engine._keep(engine.PLACE, ",".join(map(str, row)))
+            live = others(now)
+            live[str(os.getpid())] = mine
+            engine._keep(open_key, json.dumps(live))
 
         settle = QTimer(w)
         settle.setSingleShot(True)
@@ -1725,9 +1779,9 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
 
         w._place_watch = Watch(w)
         w.installEventFilter(w._place_watch)
-        settle.start()                                       # (so that a second copy knows where this one is)
+        settle.start()                                       # (so that a second copy knows which place this one has)
         try:
-            QApplication.instance().aboutToQuit.connect(lambda: engine._keep(open_key, json.dumps(others())))
+            QApplication.instance().aboutToQuit.connect(lambda: engine._keep(open_key, json.dumps(others(fresh()))))
         except Exception:
             pass
         return left

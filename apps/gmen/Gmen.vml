@@ -18,12 +18,12 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.9
+Version=0.9.10
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
 Width=470
-Height=722
+Height=772
 AppBar=true
 OnOpened=Start
 OnClosing=Closing
@@ -726,7 +726,7 @@ function Gmen.Launch(it)
   local key = (it.group and (it.group .. ">") or "") .. it.label
   if placed and Gmen.SELF ~= "" and not WIN then
     local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
-    local how = Vml("GetSetting", "gmen.new") == "tile" and "tile" or "stack"
+    local how = Vml("GetSetting", "gmen.new") == "stack" and "stack" or "tile"
     Vml("RunProcess", "GMEN_NEW=" .. how .. " " .. Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed))
   else
     -- (Windows: the line as written, straight to Windows. Through a Unix shell, where one happens to be installed,
@@ -902,7 +902,7 @@ if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" and Gmen.Asst
   Gmen.Render(text)                                          -- (the tray says that it is on)
 end
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
-Vml("SetProperty", "chkTile", "IsChecked", Vml("GetSetting", "gmen.new") == "tile" and "true" or "false")
+Vml("SetProperty", "chkTile", "IsChecked", Vml("GetSetting", "gmen.new") == "stack" and "false" or "true")
 Vml("SetProperty", "chkOwn", "IsChecked", Vml("GetSetting", "gmen.tray") == "own" and "true" or "false")
 if WIN then Vml("SetControlVisible", "chkOwn", "false") end
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
@@ -1024,6 +1024,7 @@ Interpreter=lua
 <<LUA
 local on = (Vml("GetProperty", "chkTile", "IsChecked") or "") == "true"
 Vml("SetSetting", "gmen.new", on and "tile" or "stack")
+Vml("SetPreference", "new_windows", on and "tile" or "stack")   -- (Visualised's own apps open their second copies the same way)
 Vml("SetProperty", "lblHint", "Text", on and "A window with nowhere of its own to go will open beside the last one." or "A window with nowhere of its own to go will open on the last one, a step across.")
 LUA
 
