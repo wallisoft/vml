@@ -6,6 +6,7 @@
                           a command's output, and pause, kill and delete for what is still running
     gmen --ask TEXT       one yes/no question on this screen (exit 0: yes; 1: no, closed, or a minute went by): how
                           an item marked to ask first gets the person's own yes
+    gmen --apps           list this computer's programs again (apps.txt beside the menu: what Label = @apps shows)
     gmen --place KEY CMD  start a menu item's program and put its window where it was last (an item whose command
                           begins with the word place: see place() below)
 
@@ -222,8 +223,112 @@ def place(key, command):
         if not mine and (child.poll() is not None or time.time() - began > 30) and time.time() - began > 8:
             return 0                                          # nothing of ours on the screen (any more)
 
+# ---- every program on this computer, for a menu line whose command is @apps (Label = @apps). The list is written
+# beside the menu as apps.txt, in the menu's own form (Name = command), each time gmen starts.
+APPS = Path.home() / ".config" / "gmen" / "apps.txt"
+
+
+def _linux_apps():
+    """The desktop's own entries: what its launcher would show, less anything that wants a terminal."""
+    import re
+    home = Path.home()
+    dirs = [os.environ.get("XDG_DATA_HOME") or str(home / ".local/share")]
+    dirs += [d for d in (os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":") if d]
+    dirs += ["/usr/share", "/var/lib/snapd/desktop", "/var/lib/flatpak/exports/share",
+             str(home / ".local/share/flatpak/exports/share")]
+    desk = {d for d in (os.environ.get("XDG_CURRENT_DESKTOP") or "").split(":") if d}
+    files, out = set(), {}
+    for d in dict.fromkeys(os.path.normpath(d) for d in dirs):
+        try:
+            found = sorted(Path(d, "applications").glob("*.desktop"))
+        except OSError:
+            continue
+        for f in found:
+            if f.name in files:                               # (a nearer folder's copy stands for it)
+                continue
+            files.add(f.name)
+            if f.name.lower().startswith("gmen"):
+                continue
+            try:
+                text = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            e, inside = {}, False
+            for line in text.splitlines():
+                line = line.strip()
+                if line.startswith("["):
+                    inside = line == "[Desktop Entry]"
+                elif inside and "=" in line and not line.startswith("#"):
+                    k, v = line.split("=", 1)
+                    e.setdefault(k.strip(), v.strip())
+            yes = lambda k: e.get(k, "").lower() == "true"
+            if e.get("Type") != "Application" or yes("NoDisplay") or yes("Hidden") or yes("Terminal"):
+                continue
+            only = {x for x in e.get("OnlyShowIn", "").split(";") if x}
+            if (only and desk and not (only & desk)) or ({x for x in e.get("NotShowIn", "").split(";") if x} & desk):
+                continue
+            name = e.get("Name", "")
+            cmd = re.sub(r"%(.)", lambda m: "%" if m.group(1) == "%" else "", e.get("Exec", ""))
+            cmd = " ".join(cmd.replace('""', "").split())
+            if name and cmd:
+                out.setdefault(name, cmd)
+    return out
+
+
+def _windows_apps():
+    """What the Start menu lists, desktop programs and Store apps alike, each started by its id there."""
+    import subprocess
+    ps = ('[Console]::OutputEncoding=[Text.Encoding]::UTF8; '
+          'Get-StartApps | ForEach-Object { $_.Name + "`t" + $_.AppID }')
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True,
+                           timeout=40, creationflags=0x08000000)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    out = {}
+    for line in r.stdout.decode("utf-8", "replace").splitlines():
+        name, _, appid = line.strip().partition("\t")
+        low = name.lower()
+        if (not name or not appid or appid.lower().startswith(("http:", "https:")) or low == "gmen"
+                or low.startswith("uninstall") or low.endswith((" help", " website", " readme", " documentation"))):
+            continue
+        out.setdefault(name, 'explorer "shell:AppsFolder\\' + appid + '"')
+    return out
+
+
+def write_apps():
+    found = _windows_apps() if os.name == "nt" else _linux_apps()
+    if not found:
+        return 0
+    rows = []
+    for name in sorted(found, key=str.casefold):
+        label = " ".join(name.translate({ord(c): " " for c in "=|;>"}).split()).lstrip("#-@ ")
+        if label:
+            rows.append(label + " = " + found[name])
+    text = "\n".join(rows) + "\n"
+    try:
+        if not APPS.exists() or APPS.read_text(encoding="utf-8") != text:
+            APPS.parent.mkdir(parents=True, exist_ok=True)
+            APPS.write_text(text, encoding="utf-8")
+    except OSError:
+        pass
+    return len(rows)
+
+
+def list_apps():
+    """Before the window opens. Windows takes a second or two to answer, so there only the first list is waited
+    for; after that it is brought up to date behind the window, for the next start."""
+    if os.name == "nt" and APPS.exists():
+        import threading
+        threading.Thread(target=write_apps, daemon=True).start()
+    else:
+        write_apps()
+
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--apps"]:
+        print(write_apps(), "programs listed in", APPS)
+        sys.exit(0)
     if sys.argv[1:2] == ["--place"] and len(sys.argv) >= 4:
         sys.exit(place(sys.argv[2], sys.argv[3]))
     if sys.argv[1:2] == ["--agent"]:
@@ -245,5 +350,7 @@ if __name__ == "__main__":
     os.environ["GMEN_SELF_CMD"] = " ".join('"' + a + '"' for a in myself())   # (the window starts the agent by calling us again)
     if not any(a.lower().endswith((".vmlproj", ".vml")) for a in sys.argv[1:]):
         sys.argv[1:1] = [project()]
+    if not console:
+        list_apps()
     from vml.__main__ import main
     main()

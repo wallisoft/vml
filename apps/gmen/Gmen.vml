@@ -4,6 +4,9 @@
 #     Group > Label = command      an item inside a submenu called Group
 #     -                            a line across the menu
 #     # anything                   a note
+#     Label = @apps                every program on this computer, as sub-menus called Label (the list is made when
+#                                  gmen starts). One started from there joins the recent ones at the top; pick it
+#                                  there and Save item, and it is on the menu for good.
 #     Label = place command        the same, and its windows open where they were last left (Linux, with wmctrl and
 #                                  xdotool; each item keeps a few places, and a new window takes the first free one)
 # Wayland included: launching needs none of the window control Wayland forbids. (Remembering where windows go is a
@@ -11,7 +14,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.4
+Version=0.9.5
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -462,10 +465,40 @@ function Gmen.Parse(text)
         local group, name = label:match("^(.-)%s*>%s*(.+)$")
         if group and trim(group) == "" then group = nil end
         items[#items + 1] = { group = group and clean(group) or nil, label = clean(name or label), cmd = trim(cmd), line = n }
+        if trim(cmd) == "@apps" then items[#items].apps, items[#items].group = true, nil end
       end
     end
   end
   return items
+end
+
+-- Label = @apps: this computer's programs (apps.txt beside the menu, written by the launcher in the menu's own form),
+-- in sub-menus of thirty or so by first letter, so that no one of them runs off the screen. They are not lines of
+-- the menu (no .line), and each is known by "Label>Name" whichever sub-menu it falls in.
+function Gmen.Apps(label)
+  local apps = {}
+  for _, it in ipairs(Gmen.Parse(Vml("FileRead", Gmen.DIR .. "/apps.txt") or "")) do
+    if not it.sep and not it.apps then apps[#apps + 1] = { group = label, label = it.label, cmd = it.cmd, auto = true } end
+  end
+  local function first(a) local c = a.label:sub(1, 1):upper(); return c:match("%a") and c or "#" end
+  table.sort(apps, function(a, b)
+    local fa, fb = first(a), first(b)
+    if (fa == "#") ~= (fb == "#") then return fa == "#" end
+    if a.label:lower() ~= b.label:lower() then return a.label:lower() < b.label:lower() end
+    return a.label < b.label
+  end)
+  if #apps <= 30 then return apps, { { name = label, list = apps } } end
+  local parts, cur, i = {}, nil, 1
+  while i <= #apps do
+    local letter, j = first(apps[i]), i
+    while j < #apps and first(apps[j + 1]) == letter do j = j + 1 end
+    if not cur or #cur.list + (j - i + 1) > 30 then cur = { list = {}, from = letter }; parts[#parts + 1] = cur end
+    for k = i, j do cur.list[#cur.list + 1] = apps[k] end
+    cur.to = letter
+    i = j + 1
+  end
+  for _, c in ipairs(parts) do c.name = label .. " " .. (c.from == c.to and c.from or (c.from .. "–" .. c.to)) end
+  return apps, parts
 end
 
 -- the list in the window, and the same menu on the tray icon
@@ -511,7 +544,13 @@ function Gmen.Render(text)
   -- most recent first: the last few things started, above the menu as it is written
   local byKey, recent = {}, {}
   for _, it in ipairs(items) do
-    if not it.sep then byKey[(it.group and (it.group .. ">") or "") .. it.label] = it end
+    if not it.sep and not it.apps then byKey[(it.group and (it.group .. ">") or "") .. it.label] = it end
+  end
+  for _, it in ipairs(items) do
+    if it.apps then
+      it.all, it.parts = Gmen.Apps(it.label)
+      for _, a in ipairs(it.all) do byKey[it.label .. ">" .. a.label] = byKey[it.label .. ">" .. a.label] or a end
+    end
   end
   for _, k in ipairs(Gmen.Recent()) do
     local it = byKey[k]
@@ -525,6 +564,19 @@ function Gmen.Render(text)
   for _, it in ipairs(items) do
     if it.sep then
       top[#top + 1] = "-"
+    elseif it.apps then
+      Vml("AddItem", "lstMenu", it.label .. "  ›  " .. #it.all .. " programs on this computer")
+      Gmen.Rows[#Gmen.Rows + 1] = it
+      for _, part in ipairs(it.parts) do
+        if #part.list > 0 and not seen[part.name] then
+          seen[part.name] = {}
+          top[#top + 1] = { group = part.name }
+          for _, a in ipairs(part.list) do
+            table.insert(seen[part.name], a.label)
+            Gmen.Map[part.name .. ">" .. a.label] = a
+          end
+        end
+      end
     else
       Vml("AddItem", "lstMenu", (it.group and (it.group .. "  ›  ") or "") .. it.label)
       Gmen.Rows[#Gmen.Rows + 1] = it
@@ -544,7 +596,7 @@ function Gmen.Render(text)
   end
   local order, had = {}, {}                                  -- for the dock: recent first, then the rest as written
   for _, label in ipairs(recent) do order[#order + 1] = Gmen.RecentMap[label]; had[Gmen.RecentMap[label]] = true end
-  for _, it in ipairs(items) do if not it.sep and not had[it] then order[#order + 1] = it end end
+  for _, it in ipairs(items) do if not it.sep and not it.apps and not had[it] then order[#order + 1] = it end end
   Gmen.Dock(order)
   local menu = {}
   for _, label in ipairs(recent) do menu[#menu + 1] = label end
@@ -565,6 +617,7 @@ end
 
 function Gmen.Run(it)
   if not it or not it.cmd or it.cmd == "" then return end
+  if it.apps then return hint(it.label .. ": " .. #(it.all or {}) .. " programs, on the tray menu. Start one and it comes to the top of this list.") end
   -- A command that begins with the word place: its windows are put back where they were last (the launcher's
   -- --place: Linux for now). Anywhere that cannot be done, the word is dropped and the program simply started.
   local placed = it.cmd:match("^place%s+(.+)$")
@@ -573,7 +626,9 @@ function Gmen.Run(it)
     local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
     Vml("RunProcess", Gmen.SELF .. " --place " .. q(key) .. " " .. q(placed))
   else
-    Vml("RunProcess", placed or it.cmd)
+    -- (Windows: the line as written, straight to Windows. Through a Unix shell, where one happens to be installed,
+    -- "cmd /c" and a path's backslashes are both changed on the way, and where none is, nothing starts at all.)
+    Vml("RunProcess", placed or it.cmd, "", "", WIN and "none" or "bash")
   end
   local keys = { key }
   for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
@@ -622,7 +677,7 @@ function Gmen.Fill(it)
   Gmen.filling = true
   Vml("SetProperty", "txtTitle", "Text", it and it.label or "")
   Vml("SetProperty", "txtCmd", "Text", it and it.cmd or "")
-  Vml("SetProperty", "txtGroup", "Text", it and it.group or "")
+  Vml("SetProperty", "txtGroup", "Text", it and not it.auto and it.group or "")
   Gmen.filling = false
 end
 -- Write the lines back, and leave the item that is now on line n picked (0: none)
@@ -640,6 +695,7 @@ end
 function Gmen.Move(by)
   local it = Gmen.Sel()
   if not it then return hint("Pick an item first.") end
+  if not it.line then return hint(it.label .. " is not on the menu yet: Save item puts it there.") end
   local lines, to = Gmen.Lines(), it.line + by
   while lines[to] and (trim(lines[to]) == "" or trim(lines[to]):sub(1, 1) == "#") do to = to + by end
   if not lines[to] then return hint(by < 0 and "It is at the top already." or "It is at the bottom already.") end
@@ -727,9 +783,9 @@ if trim(text) == "" then
   text = Vml("GetSetting", "gmen.items") or ""
   if trim(text) == "" then
     if WIN then
-      text = "Files = explorer .\nBrowser = cmd /c start https://visualised.io\nNotepad = notepad\n-\nTools > Terminal = cmd /c start cmd\nTools > Task Manager = taskmgr"
+      text = "Files = explorer .\nBrowser = cmd /c start https://visualised.io\nNotepad = notepad\n-\nTools > Terminal = cmd /c start cmd\nTools > Task Manager = taskmgr\n-\nAll apps = @apps"
     else
-      text = "Files = xdg-open .\nBrowser = xdg-open https://visualised.io\n-\nTools > Terminal = x-terminal-emulator\nTools > System monitor = gnome-system-monitor"
+      text = "Files = xdg-open .\nBrowser = xdg-open https://visualised.io\n-\nTools > Terminal = x-terminal-emulator\nTools > System monitor = gnome-system-monitor\n-\nAll apps = @apps"
     end
   end
   Vml("FileWrite", Gmen.FILE, text)
@@ -1076,7 +1132,7 @@ if title:find("=", 1, true) or group:find("=", 1, true) then return Gmen.Hint("A
 if cmd == "" then return Gmen.Hint("It needs a command: what should it start?") end
 local line = (group ~= "" and (group .. " > ") or "") .. title .. " = " .. cmd
 local lines, it = Gmen.Lines(), Gmen.Sel()
-if Gmen.adding or not it then
+if Gmen.adding or not it or not it.line then               -- (one from "all programs" becomes a line of its own)
   local at = (Gmen.adding and Gmen.adding.after > 0) and (Gmen.adding.after + 1) or (#lines + 1)
   table.insert(lines, at, line)
   Gmen.Put(lines, at)
@@ -1093,6 +1149,7 @@ Interpreter=lua
 <<LUA
 local it = Gmen.Sel()
 if not it then return Gmen.Hint("Pick an item first.") end
+if not it.line then return Gmen.Hint(it.label .. " is not a line of the menu: it will drop off this list by itself.") end
 local yes = Vml("ConfirmDialog", "Take \"" .. it.label .. "\" off the menu?", "gmen")
 if yes ~= true and yes ~= "true" and yes ~= "True" then return end
 local lines = Gmen.Lines()

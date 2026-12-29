@@ -1924,7 +1924,8 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             exe = shutil.which("pwsh") or shutil.which("powershell")
             argv = [exe, "-NoProfile", "-Command", command] if exe else None
         else:
-            argv = shlex.split(command, posix=(os.name != "nt"))   # keep Windows path backslashes intact
+            # (Windows takes the line whole, quotes and backslashes as written: split and joined again it is not the same line)
+            argv = (str(command).strip() or None) if os.name == "nt" else shlex.split(command)
         if not argv:
             log("RunProcess: no shell available")
             return ""
