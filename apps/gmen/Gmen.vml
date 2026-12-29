@@ -18,18 +18,25 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.18
+Version=0.9.19
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
 Width=470
-Height=664
+Height=738
 AppBar=true
 OnOpened=Start
 OnClosing=Closing
 
-@Canvas c
+# (the page scrolls when the screen is shorter than it: the window is made to fit the screen as it opens)
+@ScrollViewer sv
 Parent=Gmen
+HorizontalScrollBarVisibility=Disabled
+
+@Canvas c
+Parent=sv
+Width=470
+Height=730
 Background=#0E0B16
 
 @Image imgHat
@@ -86,7 +93,7 @@ Parent=c
 Canvas.Left=20
 Canvas.Top=136
 Width=430
-Height=150
+Height=220
 FontSize=14
 ItemTrigger=DoubleClick
 OnDoubleClick=RunSel
@@ -95,7 +102,7 @@ SelectionChanged=Picked
 @Button btnRun
 Parent=c
 Canvas.Left=20
-Canvas.Top=294
+Canvas.Top=364
 Width=74
 Height=30
 Content=Start
@@ -104,7 +111,7 @@ OnClick=RunSel
 @Button btnAdd
 Parent=c
 Canvas.Left=100
-Canvas.Top=294
+Canvas.Top=364
 Width=74
 Height=30
 Content=⊕ Add
@@ -113,7 +120,7 @@ OnClick=ItemAdd
 @Button btnSub
 Parent=c
 Canvas.Left=180
-Canvas.Top=294
+Canvas.Top=364
 Width=100
 Height=30
 Content=⊕ Sub-menu
@@ -122,7 +129,7 @@ OnClick=ItemSub
 @Button btnDel
 Parent=c
 Canvas.Left=286
-Canvas.Top=294
+Canvas.Top=364
 Width=88
 Height=30
 Content=⊖ Remove
@@ -131,7 +138,7 @@ OnClick=ItemDel
 @Button btnUp
 Parent=c
 Canvas.Left=380
-Canvas.Top=294
+Canvas.Top=364
 Width=32
 Height=30
 Content=↑
@@ -140,7 +147,7 @@ OnClick=ItemUp
 @Button btnDown
 Parent=c
 Canvas.Left=418
-Canvas.Top=294
+Canvas.Top=364
 Width=32
 Height=30
 Content=↓
@@ -149,7 +156,7 @@ OnClick=ItemDown
 @TextBlock lblT
 Parent=c
 Canvas.Left=20
-Canvas.Top=336
+Canvas.Top=406
 Width=74
 Height=22
 FontSize=12
@@ -159,7 +166,7 @@ Text=Title
 @TextBox txtTitle
 Parent=c
 Canvas.Left=96
-Canvas.Top=332
+Canvas.Top=402
 Width=354
 Height=28
 FontSize=13
@@ -168,7 +175,7 @@ Text=
 @TextBlock lblC
 Parent=c
 Canvas.Left=20
-Canvas.Top=368
+Canvas.Top=438
 Width=74
 Height=22
 FontSize=12
@@ -178,7 +185,7 @@ Text=Command
 @TextBox txtCmd
 Parent=c
 Canvas.Left=96
-Canvas.Top=364
+Canvas.Top=434
 Width=354
 Height=28
 FontSize=13
@@ -187,7 +194,7 @@ Text=
 @TextBlock lblG
 Parent=c
 Canvas.Left=20
-Canvas.Top=400
+Canvas.Top=470
 Width=74
 Height=22
 FontSize=12
@@ -197,7 +204,7 @@ Text=Sub-menu
 @TextBox txtGroup
 Parent=c
 Canvas.Left=96
-Canvas.Top=396
+Canvas.Top=466
 Width=196
 Height=28
 FontSize=13
@@ -206,7 +213,7 @@ Text=
 @Button btnApply
 Parent=c
 Canvas.Left=300
-Canvas.Top=396
+Canvas.Top=466
 Width=150
 Height=28
 Content=Save item
@@ -215,7 +222,7 @@ OnClick=ItemSave
 @TextBlock lblEdit
 Parent=c
 Canvas.Left=20
-Canvas.Top=456
+Canvas.Top=526
 Width=430
 Height=30
 TextWrapping=Wrap
@@ -226,7 +233,7 @@ Text=Pick an item to change it, or Add a new one. Sub-menu empty: it goes on the
 @CheckBox chkPlace
 Parent=c
 Canvas.Left=96
-Canvas.Top=429
+Canvas.Top=499
 Width=354
 Height=24
 Foreground=#D1D5DB
@@ -235,7 +242,7 @@ Content=Remember where its windows go
 @CheckBox chkTile
 Parent=c
 Canvas.Left=20
-Canvas.Top=520
+Canvas.Top=590
 Width=430
 Height=26
 Foreground=#D1D5DB
@@ -245,7 +252,7 @@ OnClick=Tile
 @CheckBox chkAddon
 Parent=c
 Canvas.Left=20
-Canvas.Top=624
+Canvas.Top=646
 Width=430
 Height=26
 Foreground=#D1D5DB
@@ -255,7 +262,7 @@ OnClick=Addon
 @CheckBox chkOwn
 Parent=c
 Canvas.Left=20
-Canvas.Top=596
+Canvas.Top=618
 Width=430
 Height=26
 Foreground=#D1D5DB
@@ -265,7 +272,7 @@ OnClick=OwnTray
 @CheckBox chkBoot
 Parent=c
 Canvas.Left=20
-Canvas.Top=490
+Canvas.Top=560
 Width=430
 Height=26
 Foreground=#D1D5DB
@@ -275,7 +282,7 @@ OnClick=Boot
 @Button btnText
 Parent=c
 Canvas.Left=20
-Canvas.Top=552
+Canvas.Top=682
 Width=138
 Height=36
 Content=Edit as text…
@@ -284,7 +291,7 @@ OnClick=TextPage
 @Button btnAgents
 Parent=c
 Canvas.Left=166
-Canvas.Top=552
+Canvas.Top=682
 Width=138
 Height=36
 Content=Assistants…
@@ -293,7 +300,7 @@ OnClick=AsstPage
 @Button btnOthers
 Parent=c
 Canvas.Left=312
-Canvas.Top=552
+Canvas.Top=682
 Width=138
 Height=36
 Content=My computers…
@@ -633,6 +640,10 @@ Gmen = Gmen or {}
 local HOME = os.getenv("HOME") or os.getenv("USERPROFILE") or "."
 local WIN = ((os.getenv("OS") or ""):find("Windows", 1, true) ~= nil) or (os.getenv("HOME") == nil and os.getenv("USERPROFILE") ~= nil)
 Gmen.WIN = WIN
+do                                                         -- no taller than the screen it is on (the page then scrolls)
+  local high = tonumber((Vml("ScreenSize") or ""):match("x(%d+)"))
+  if high and high - 72 < 738 then Vml("SetProperty", "Gmen", "Height", tostring(math.max(360, high - 72))) end
+end
 Gmen.DIR = HOME .. "/.config/gmen"
 Gmen.FILE = Gmen.DIR .. "/menu.txt"
 Gmen.Rows, Gmen.Map, Gmen.inTray = {}, {}, false

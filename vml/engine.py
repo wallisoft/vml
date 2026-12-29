@@ -1954,6 +1954,19 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         self.cmd_SetProperty(name, "Width", w)
         self.cmd_SetProperty(name, "Height", h)
 
+    def cmd_ScreenSize(self):
+        """The room on the screen the window is on, as "1920x1040" (the desktop's own bars taken off): for a form
+        that wants to be no taller than its screen. "" if it cannot be told."""
+        try:
+            from PySide6.QtGui import QGuiApplication
+            win = self._any_window()
+            host = getattr(win, "widget", None) or getattr(win, "window", None)
+            scr = (host.screen() if host is not None and hasattr(host, "screen") else None) or QGuiApplication.primaryScreen()
+            g = scr.availableGeometry()
+            return f"{g.width()}x{g.height()}"
+        except Exception:
+            return ""
+
     def cmd_SetControlPosition(self, name, x, y):
         self.cmd_SetProperty(name, "Canvas.Left", x)
         self.cmd_SetProperty(name, "Canvas.Top", y)
