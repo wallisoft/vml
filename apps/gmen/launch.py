@@ -174,67 +174,169 @@ def _places(change=None):
     return all_
 
 
+class _X11:
+    """Windows through the X11 layer (wmctrl, xdotool): a program has to be started through it to be seen."""
+    name = "x11"
+
+    def ok(self):
+        import shutil
+        return bool(os.environ.get("DISPLAY") and shutil.which("wmctrl") and shutil.which("xdotool"))
+
+    def look(self):
+        self.now = _windows()
+        return self.now                                       # {id: pid}
+
+    def where(self, win):
+        return _where(win)
+
+    def kind(self, win):
+        return ""
+
+    def put(self, win, x, y, w=None, h=None):
+        if w and h:
+            _out("xdotool", "windowsize", str(int(win, 16)), str(w), str(h))
+        _out("xdotool", "windowmove", str(int(win, 16)), str(x), str(y))
+
+    def room(self, x, y):
+        big = _screen()
+        return (0, 0, big[0], big[1]) if big else None
+
+
+class _Gnome:
+    """Windows through gmen's own GNOME add-on (apps/gmen/gnome): the desktop itself is asked, so any window can be
+    placed, native ones included, with nothing started through the X11 layer."""
+    name = "gnome"
+    CALL = ("gdbus", "call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/uk/wallisoft/Gmen", "--method")
+
+    def ask(self, method, *args):
+        import base64
+        import re
+        got = _out(*self.CALL, "uk.wallisoft.Gmen." + method, *args).strip()
+        if not got.startswith("("):
+            return None                                       # (not there, or it said no)
+        if got.startswith("(true") or got.startswith("(false"):
+            return got.startswith("(true")
+        m = re.match(r"\('(.*)',\)$", got)
+        if not m:
+            return None
+        if method in ("List", "Screens"):
+            try:
+                return json.loads(base64.b64decode(m.group(1)).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return None
+        return m.group(1)
+
+    def ok(self):
+        return self.ask("Version") is not None
+
+    def look(self):
+        self.all = {str(w["id"]): w for w in (self.ask("List") or []) if isinstance(w, dict) and "id" in w}
+        return {i: int(w.get("pid") or 0) for i, w in self.all.items()}
+
+    def where(self, win):
+        w = getattr(self, "all", {}).get(win)
+        return [int(w["x"]), int(w["y"]), int(w["w"]), int(w["h"])] if w and not w.get("max") else None
+
+    def kind(self, win):
+        return str((getattr(self, "all", {}).get(win) or {}).get("cls") or "").lower()
+
+    def put(self, win, x, y, w=None, h=None):
+        at = self.where(win) or [x, y, 800, 600]
+        self.ask("Place", "%s %d %d %d %d" % (win, x, y, w or at[2], h or at[3]))
+
+    def room(self, x, y):
+        for r in self.ask("Screens") or []:
+            if r["x"] <= x < r["x"] + r["w"] and r["y"] <= y < r["y"] + r["h"]:
+                return (r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])
+        return None
+
+
 def place(key, command):
-    import shutil
     import subprocess
     import time
     env = dict(os.environ)
-    if env.get("XDG_SESSION_TYPE") == "wayland" or env.get("WAYLAND_DISPLAY"):   # (through the X11 layer, where a window can be placed)
-        for name, value in (("GDK_BACKEND", "x11"), ("QT_QPA_PLATFORM", "xcb"), ("MOZ_ENABLE_WAYLAND", "0"),
-                            ("SDL_VIDEODRIVER", "x11"), ("ELECTRON_OZONE_PLATFORM_HINT", "x11")):
-            env.setdefault(name, value)
-    able = os.name != "nt" and env.get("DISPLAY") and shutil.which("wmctrl") and shutil.which("xdotool")
-    # (a Mozilla program already open: a second copy through the X11 layer cannot hand over to it and hangs. Started
-    # plainly it opens a window of the one running, which is not ours to place.)
-    low = command.lower()
-    for moz in ("firefox", "thunderbird", "librewolf"):
-        if moz in low and os.name != "nt" and _out("pgrep", "-x", moz).strip():
-            env, able = dict(os.environ), False
-    before = _windows() if able else {}
+    wayland = env.get("XDG_SESSION_TYPE") == "wayland" or bool(env.get("WAYLAND_DISPLAY"))
+    desk = None
+    if os.name != "nt":
+        # The desktop's own way first (GNOME, with gmen's add-on): nothing need be started any differently. Else
+        # through the X11 layer, where a window can be placed from outside, which the program is asked to use.
+        desk = next((d for d in ((_Gnome(),) if wayland else ()) + (_X11(),) if d.ok()), None)
+    if desk is not None and desk.name == "x11":
+        if wayland:
+            for name, value in (("GDK_BACKEND", "x11"), ("QT_QPA_PLATFORM", "xcb"), ("MOZ_ENABLE_WAYLAND", "0"),
+                                ("SDL_VIDEODRIVER", "x11"), ("ELECTRON_OZONE_PLATFORM_HINT", "x11")):
+                env.setdefault(name, value)
+        # (a Mozilla program already open: a second copy through the X11 layer cannot hand over to it and hangs.
+        # Started plainly it opens a window of the one running, which this way cannot place.)
+        low = command.lower()
+        for moz in ("firefox", "thunderbird", "librewolf"):
+            if moz in low and _out("pgrep", "-x", moz).strip():
+                env, desk = dict(os.environ), None
+    if desk is not None and desk.name == "gnome":
+        key = "gnome:" + key                                  # (the desktop's own measure: kept apart from X11's)
+    before = desk.look() if desk else {}
     child = subprocess.Popen(command, shell=True, env=env, start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    if not able:
+    if desk is None:
         return 0
+    # what the program is called, for one that hands its window to a copy already running (a browser): that window
+    # belongs to the other copy, and is known only by being new and of that kind
+    words = [w for w in command.split() if "=" not in w and w != "env"]
+    prog = os.path.basename(words[0]).lower() if words else ""
     mine, began = {}, time.time()                            # window id -> {slot, at (where it last was), still (polls unmoved)}
     while True:
         time.sleep(0.5 if not mine else 1.5)
-        now = _windows()
+        now = desk.look()
+        gone = child.poll() is not None
         for win, pid in now.items():
-            if win in before or win in mine or _session(pid) != child.pid:
+            if win in before or win in mine:
                 continue
-            at = _where(win)
+            ours = _session(pid) == child.pid
+            if not ours and gone and not mine and prog and len(prog) > 2 and time.time() - began < 12:
+                ours = prog in desk.kind(win)                 # (handed over to the copy already running)
+            if not ours:
+                continue
+            at = desk.where(win)
             if not at:
                 continue
             slots = [s for s in _places().get(key, []) if isinstance(s, list) and len(s) == 4]
-            others = [_where(w) for w in now if w != win]
+            others = [desk.where(w) for w in now if w != win]
             free = next((n for n, s in enumerate(slots)
                          if not any(o and abs(o[0] - s[0]) <= NEAR and abs(o[1] - s[1]) <= NEAR for o in others)), None)
+            want = None
             if free is not None:                              # a place from before, with nothing in it: there
-                x, y, w, h = slots[free]
-                _out("xdotool", "windowsize", str(int(win, 16)), str(w), str(h))
-                _out("xdotool", "windowmove", str(int(win, 16)), str(x), str(y))
-                at = _where(win) or at
+                want = list(slots[free])
             else:
                 if slots:                                     # every place it has had is taken: beside the last, or stacked
                     lx, ly, lw, lh = slots[-1]
-                    spot, big = None, _screen()
-                    if os.environ.get("GMEN_NEW") == "tile" and big:
-                        if lx + lw + 8 + at[2] <= big[0]:
+                    spot, big = None, desk.room(lx + lw // 2, ly + 12)
+                    if os.environ.get("GMEN_NEW") != "stack" and big:
+                        if lx + lw + 8 + at[2] <= big[2]:
                             spot = (lx + lw + 8, ly)
-                        elif ly + lh + 8 + at[3] <= big[1]:
+                        elif ly + lh + 8 + at[3] <= big[3]:
                             spot = (lx, ly + lh + 8)
                     spot = spot or (lx + 32, ly + 32)
-                    _out("xdotool", "windowmove", str(int(win, 16)), str(spot[0]), str(spot[1]))
-                    at = _where(win) or at
+                    want = [spot[0], spot[1], at[2], at[3]]
                 if len(slots) < SLOTS:
                     free = len(slots)
-            mine[win] = {"slot": free, "at": at, "still": 0}
+            if want:
+                desk.put(win, *want)
+                desk.look()
+                at = desk.where(win) or at
+            mine[win] = {"slot": free, "at": at, "still": 0, "want": want, "tries": 0}
         for win in list(mine):
             if win not in now:                                # closed: its place stays in the history
                 del mine[win]
                 continue
-            m, at = mine[win], _where(win)
-            if not at or m["slot"] is None:
+            m, at = mine[win], desk.where(win)
+            if not at:
+                continue
+            if m["want"] and m["tries"] < 2 and (abs(at[0] - m["want"][0]) > 4 or abs(at[1] - m["want"][1]) > 4):
+                m["tries"] += 1                               # (a window just opened can be put back by the desktop: again)
+                desk.put(win, *m["want"])
+                continue
+            m["want"] = None
+            if m["slot"] is None:
                 continue
             m["still"] = m["still"] + 1 if at == m["at"] else 0
             m["at"] = at
@@ -246,8 +348,9 @@ def place(key, command):
                     slots[slot] = at
                     all_[key] = slots[:SLOTS]
                 _places(put)
-        if not mine and (child.poll() is not None or time.time() - began > 30) and time.time() - began > 8:
+        if not mine and (child.poll() is not None or time.time() - began > 30) and time.time() - began > 12:
             return 0                                          # nothing of ours on the screen (any more)
+
 
 # ---- every program on this computer, for a menu line whose command is @apps (Label = @apps). The list is written
 # beside the menu as apps.txt, in the menu's own form (Name = command), each time gmen starts.

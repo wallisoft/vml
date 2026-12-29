@@ -187,7 +187,11 @@ class OwnTray(QWidget):
             q.end()
             pm = tint
         pm.setDevicePixelRatio(k)
-        p.drawPixmap((self.width() - side) // 2, (self.height() - side) // 2, side, side, pm)
+        # (a symbolic icon keeps a margin inside its square, so drawn as it comes it looks small beside the panel's
+        # own: drawn a third larger, its shape fills the space and only the empty margin falls outside)
+        big = round(side * 1.34) if self._white else side
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        p.drawPixmap((self.width() - big) // 2, (self.height() - big) // 2, big, big, pm)
 
     def mousePressEvent(self, e):
         if e.button() == Qt.RightButton or (e.button() == Qt.LeftButton and self._click == "menu"):

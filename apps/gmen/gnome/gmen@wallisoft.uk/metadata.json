@@ -1,0 +1,8 @@
+{
+  "uuid": "gmen@wallisoft.uk",
+  "name": "gmen window places",
+  "description": "Lets gmen (the menu in your tray) put a program's windows back where they were. It answers gmen's requests to list the open windows and to move one; it does nothing by itself and shows nothing.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "url": "https://gmen.vml.onl",
+  "version": 1
+}
