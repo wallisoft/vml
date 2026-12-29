@@ -43,7 +43,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QCursor, QIcon
 from PySide6.QtWidgets import QApplication, QMenu, QStyle, QSystemTrayIcon
 
 AT_BOOT = "--at-boot"
@@ -345,9 +345,14 @@ class SystemCommands:
         except Exception:
             return False                      # (no local sockets here: as before, it simply starts)
 
-    def cmd_Tray(self, tooltip="", menu="", handler="", icon=""):
+    def cmd_Tray(self, tooltip="", menu="", handler="", icon="", click="open"):
         """An icon in the tray. menu: items with | between ("-" a line; "Title>one;two" a submenu, whose items come
-        to the handler as "Title>one"); handler gets the item picked, or "open" when the icon itself is clicked.
+        to the handler as "Title>one"), or the name of a ContextMenu on the form (a menu made like any other, its
+        items running their own OnClick); handler gets the item picked, or "open" when the icon itself is clicked.
+        click: "open" (a click on the icon tells the handler) or "menu" (it opens the menu, where the program draws
+        its own); and the word own beside either ("menu own") asks for an icon that is the program's own window
+        with Visualised's own menu (vml/menus.py), for a Linux panel that draws a modern icon's sub-menus badly
+        (Ubuntu's): used where it can be (vml/owntray.py), the modern icon otherwise.
         icon: its own picture, when the window's is too detailed for so small a space: a file beside the form, or
         the desktop's own icon by name and then a file to use where there is none ("view-grid-symbolic, tray.png")."""
         app = QApplication.instance()
@@ -363,7 +368,15 @@ class SystemCommands:
             return "This desktop has no tray."
         if old is None and getattr(self, "_once", None) is None:
             self._once = self._tray_once()    # (a second start of the same app goes no further than here)
-        tray = old or QSystemTrayIcon(app)
+        from . import owntray
+        from .menus import VmlMenu
+        words = str(click or "").lower().split()
+        click = "menu" if "menu" in words else "open"
+        own = isinstance(old, owntray.OwnTray) or (old is None and not getattr(self, "_own_tray_no", False)
+                                                    and owntray.wanted("own" in words))
+        tray = old if old is not None else (None if own else QSystemTrayIcon(app))
+        asked = (tooltip, menu, handler, icon, " ".join(words))
+        cur = self._script_stack[-1] if self._script_stack else getattr(self, "_tray_call", ("", None))[1]
         want, icon = [w.strip() for w in str(icon or "").split(",") if w.strip()], QIcon()
         named = next((w for w in want if "." not in w and "/" not in w), "")
         for w in want:
@@ -371,21 +384,23 @@ class SystemCommands:
                 continue
             p = os.path.expanduser(w)
             if not os.path.isabs(p):
-                scope = self._script_stack[-1] if self._script_stack else None
-                p = os.path.join(self.asset_dir(getattr(scope, "scope", None)), p)
+                p = os.path.join(self.asset_dir(getattr(cur, "scope", None)), p)
             if os.path.isfile(p):
                 icon = QIcon(p)
                 break
+        white = False
         if named and os.name != "nt":                            # the desktop draws its own to suit its panel
+            white = named.endswith("-symbolic") and QIcon.hasThemeIcon(named)
             icon = QIcon.fromTheme(named, icon) if not icon.isNull() else QIcon.fromTheme(named)
         if icon.isNull():
             icon = app.windowIcon()
         if icon.isNull():
             win = QApplication.activeWindow() or next((w for w in app.topLevelWidgets() if w.isWindow()), None)
             icon = win.windowIcon() if win and not win.windowIcon().isNull() else app.style().standardIcon(QStyle.SP_DriveNetIcon)
-        tray.setIcon(icon)
-        tray.setToolTip(str(tooltip))
-        origin = self._script_stack[-1] if self._script_stack else None
+        if tray is not None and not own:
+            tray.setIcon(icon)
+            tray.setToolTip(str(tooltip))
+        origin = cur
         handler = str(handler or "")
         q = self._sys_queue()
         self._tray_call = (handler, origin)   # (who to tell when the app is started again while it runs)
@@ -397,11 +412,28 @@ class SystemCommands:
                 startupnote.notes()           # (listening from now on, for GNOME's tray-click spinner)
             except Exception:
                 pass
-        if fresh:                             # one menu for good, refilled: a desktop panel shows the tray's menu
-            m = QMenu()                       # over D-Bus, and some never notice a new one swapped in
+        made = None                           # a ContextMenu on the form, by its name: that menu, as it is
+        if menu and not any(ch in str(menu) for ch in "|>;"):
+            try:
+                node = self._node(str(menu).strip())
+                if node is not None and node.type.name == "ContextMenu":
+                    self._style_menus(node.scope)
+                    made = node.menu
+            except Exception:
+                made = None
+        if made is not None:
+            m = made
+            self._tray_menu = m
+        elif fresh or not getattr(m, "_tray_filled", False):
+            m = VmlMenu()                     # one menu for good, refilled: a desktop panel shows the tray's menu
+            m._tray_filled = True             # over D-Bus, and some never notice a new one swapped in
             self._tray_menu = m               # (Qt doesn't keep the menu alive for us)
-        m.clear()
-        for item in [x.strip() for x in str(menu or "").split("|") if x.strip()]:
+            t = self.themes.get(getattr(cur, "scope", None)) if hasattr(self, "themes") else None
+            if t:
+                m.menu_theme = dict(t)
+        if made is None:
+            m.clear()
+        for item in ([] if made is not None else [x.strip() for x in str(menu or "").split("|") if x.strip()]):
             if item == "-":
                 m.addSeparator()
                 continue
@@ -416,6 +448,33 @@ class SystemCommands:
             act = QAction(item.replace("&", "&&"), m)            # (& would underline the next letter)
             act.triggered.connect(lambda _=False, t=item: (_picked(), q.put((handler, (t,), origin))))
             m.addAction(act)
+        if own:                               # the icon is our own window, and the menu ours to draw (vml/owntray.py)
+            opened = lambda: q.put((handler, ("open",), origin))
+            if tray is None:
+                tray = owntray.OwnTray(icon, m, opened, str(click or "open").lower(), white)
+                if not tray.dock():
+                    tray.deleteLater()
+                    self._own_tray_no = True
+                    return self.cmd_Tray(*asked)
+
+                def check(t=tray, asked=asked):   # the panel did not take it in after all: the modern icon, as before
+                    if getattr(self, "_tray", None) is t and not t.taken_in():
+                        t.hide()
+                        t.deleteLater()
+                        self._tray, self._tray_menu, self._own_tray_no = None, None, True
+                        self.cmd_Tray(*asked)
+                QTimer.singleShot(2000, check)
+            else:
+                tray.setIcon(icon, white)
+                tray.setContextMenu(m)
+                tray._on_open, tray._click = opened, str(click or "open").lower()
+            tray.setToolTip(str(tooltip))
+            self._tray = tray
+            if not getattr(self, "_tray_quit_hooked", False):
+                app.aboutToQuit.connect(lambda: getattr(self, "_tray", None) and self._tray.hide())
+                self._tray_quit_hooked = True
+            app.setQuitOnLastWindowClosed(False)
+            return ""
         if fresh or tray.contextMenu() is not m:
             tray.setContextMenu(m)
         if getattr(self, "_tray_hooked", None) is tray:          # (once: disconnecting nothing makes PySide warn)
@@ -424,8 +483,15 @@ class SystemCommands:
             except (TypeError, RuntimeError):
                 pass
         self._tray_hooked = tray
-        tray.activated.connect(lambda reason: q.put((handler, ("open",), origin))
-                               if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick) else None)
+        def clicked(reason, m=m):
+            if reason not in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
+                return
+            if os.name == "nt" and str(click or "").lower() == "menu" and reason == QSystemTrayIcon.Trigger:
+                m.popup(QCursor.pos())        # (Windows: the menu is ours to draw, so a left click can open it too)
+                m.activateWindow()
+            else:
+                q.put((handler, ("open",), origin))
+        tray.activated.connect(clicked)
         tray.show()
         self._tray = tray
         if not getattr(self, "_tray_quit_hooked", False):          # gone before Qt is (no icon left behind)

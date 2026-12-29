@@ -18,12 +18,12 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.8
+Version=0.9.9
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
 Width=470
-Height=694
+Height=722
 AppBar=true
 OnOpened=Start
 OnClosing=Closing
@@ -242,6 +242,16 @@ Foreground=#D1D5DB
 Content=A window with no free place opens beside the last (off: stacked)
 OnClick=Tile
 
+@CheckBox chkOwn
+Parent=c
+Canvas.Left=20
+Canvas.Top=618
+Width=430
+Height=26
+Foreground=#D1D5DB
+Content=gmen's own menu on the tray icon (Ubuntu; from the next start)
+OnClick=OwnTray
+
 @CheckBox chkBoot
 Parent=c
 Canvas.Left=20
@@ -255,7 +265,7 @@ OnClick=Boot
 @Button btnText
 Parent=c
 Canvas.Left=20
-Canvas.Top=626
+Canvas.Top=654
 Width=210
 Height=36
 Content=Edit as text…
@@ -264,7 +274,7 @@ OnClick=TextPage
 @Button btnAgents
 Parent=c
 Canvas.Left=240
-Canvas.Top=626
+Canvas.Top=654
 Width=210
 Height=36
 Content=Assistants…
@@ -486,6 +496,9 @@ Gmen.WIN = WIN
 Gmen.DIR = HOME .. "/.config/gmen"
 Gmen.FILE = Gmen.DIR .. "/menu.txt"
 Gmen.Rows, Gmen.Map, Gmen.inTray = {}, {}, false
+-- the tray: a click opens the menu where gmen draws it itself (Windows; and Ubuntu, if its own icon is asked for
+-- in the window: the panel there opens a sub-menu in place, inside the menu, and long ones run off the screen)
+Gmen.TRAYHOW = "menu" .. ((not WIN and Vml("GetSetting", "gmen.tray") == "own") and " own" or "")
 Gmen.Text, Gmen.RecentMap, Gmen.KEEP = "", {}, 5              -- the last few things started go at the top
 
 local function trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
@@ -664,7 +677,7 @@ function Gmen.Render(text)
   -- (the hat is the logo: at tray size four squares read better, and on Linux the desktop draws its own)
   Gmen.inTray = (Vml("Tray", "gmen: " .. (#Gmen.Rows - #recent) .. " on the menu" .. (Gmen.asstOn and " · assistant access ON" or ""),
     table.concat(menu, "|"), "TrayPick",
-    "view-grid-symbolic, gmen-tray.png") or "") == ""
+    "view-grid-symbolic, gmen-tray.png", Gmen.TRAYHOW) or "") == ""
   local n = #Gmen.Rows - #recent
   Gmen.Filter()                                              -- (looking for something: the list is what was found)
   return n
@@ -731,7 +744,7 @@ end
 -- started with --agent) answers for one menu, written for it, and nothing else. Its lines go straight to the list.
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
-Gmen.MINE = { "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
+Gmen.MINE = { "chkOwn", "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
@@ -742,6 +755,7 @@ function Gmen.Page(which)                                    -- nil or false: th
   for _, n in ipairs(Gmen.MINE) do Vml("SetControlVisible", n, page == "mine" and "true" or "false") end
   for _, n in ipairs(Gmen.TEXT) do Vml("SetControlVisible", n, page == "text" and "true" or "false") end
   for _, n in ipairs(Gmen.THEIRS) do Vml("SetControlVisible", n, page == "theirs" and "true" or "false") end
+  if Gmen.WIN then Vml("SetControlVisible", "chkOwn", "false") end       -- (Windows draws gmen's own menu anyway)
 end
 
 -- ---- the menu's editor. The menu stays one text file; each change here rewrites the line it is about and nothing
@@ -887,6 +901,8 @@ if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" and Gmen.Asst
 end
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
 Vml("SetProperty", "chkTile", "IsChecked", Vml("GetSetting", "gmen.new") == "tile" and "true" or "false")
+Vml("SetProperty", "chkOwn", "IsChecked", Vml("GetSetting", "gmen.tray") == "own" and "true" or "false")
+if WIN then Vml("SetControlVisible", "chkOwn", "false") end
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
 Vml("RunScript", "DockAsk")
 LUA
@@ -991,6 +1007,14 @@ elseif Gmen.Map[what] then
 elseif Gmen.RecentMap[what] then
   Gmen.Run(Gmen.RecentMap[what])
 end
+LUA
+
+@Script OwnTray
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkOwn", "IsChecked") or "") == "true"
+Vml("SetSetting", "gmen.tray", on and "own" or "panel")
+Vml("SetProperty", "lblHint", "Text", on and "From the next start, the tray icon is gmen's own, with sub-menus that open to the side. Exit gmen and start it again." or "From the next start, the tray icon is the desktop's kind again.")
 LUA
 
 @Script Tile
