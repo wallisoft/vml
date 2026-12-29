@@ -678,7 +678,7 @@ local rel = false                                       -- (a project with a rel
 for _, b in ipairs(builds) do if b.kind == "github" then rel = true end end
 Vml("SetProperty", "chkAuto", "IsVisible", rel and "true" or "false")
 Vml("SetProperty", "btnAuto", "IsVisible", rel and "true" or "false")
-Vml("SetProperty", "chkAuto", "IsChecked", Vml("GetPreference", "bob_auto", "") == "1" and "true" or "false")
+Vml("SetProperty", "chkAuto", "IsChecked", Vml("GetPreference", "bob_auto", "1") == "1" and "true" or "false")
 Vml("RunScript", "Busy")
 Vml("RunScript", "Ping")
 Vml("SetProperty", "StatusBar", "Text", (info.name or project.name) .. ": " .. #builds .. " build" .. (#builds == 1 and "" or "s"))
