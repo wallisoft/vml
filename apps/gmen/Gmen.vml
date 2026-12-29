@@ -4,9 +4,10 @@
 #     Group > Label = command      an item inside a submenu called Group
 #     -                            a line across the menu
 #     # anything                   a note
-#     Label = @apps                every program on this computer, as sub-menus called Label (the list is made when
-#                                  gmen starts). One started from there joins the recent ones at the top; pick it
-#                                  there and Save item, and it is on the menu for good.
+#     Label = @apps                every program on this computer (the list is made when gmen starts): one line on
+#                                  the tray, which opens the window on them, with a box to type a few letters in.
+#                                  One started from there joins the recent ones at the top; pick it there and
+#                                  Save item, and it is on the menu for good.
 #     Label = place command        the same, and its windows open where they were last left (Linux, with wmctrl and
 #                                  xdotool; each item keeps a few places, and a new window takes the first free one)
 # Wayland included: launching needs none of the window control Wayland forbids. (Remembering where windows go is a
@@ -14,7 +15,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.5
+Version=0.9.6
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -59,12 +60,24 @@ FontSize=12
 Foreground=#A5B4FC
 Text=Double-click an item to start it. It is all on the tray icon's menu too.
 
-@ListBox lstMenu
+@TextBox txtFind
 Parent=c
 Canvas.Left=20
 Canvas.Top=100
 Width=430
-Height=256
+Height=30
+FontSize=13
+Watermark=Find: a few letters of anything on the menu, or of any program
+TextChanged=Find
+OnKeyDown=FindKey
+Text=
+
+@ListBox lstMenu
+Parent=c
+Canvas.Left=20
+Canvas.Top=136
+Width=430
+Height=220
 FontSize=14
 ItemTrigger=DoubleClick
 OnDoubleClick=RunSel
@@ -472,33 +485,49 @@ function Gmen.Parse(text)
   return items
 end
 
--- Label = @apps: this computer's programs (apps.txt beside the menu, written by the launcher in the menu's own form),
--- in sub-menus of thirty or so by first letter, so that no one of them runs off the screen. They are not lines of
--- the menu (no .line), and each is known by "Label>Name" whichever sub-menu it falls in.
+-- Label = @apps: this computer's programs (apps.txt beside the menu, written by the launcher in the menu's own form).
+-- They are not lines of the menu (no .line), and each is known by "Label>Name". A desktop's tray opens a sub-menu
+-- in place, so dozens of them cannot go there: the tray has one line, which shows them in the window.
 function Gmen.Apps(label)
   local apps = {}
   for _, it in ipairs(Gmen.Parse(Vml("FileRead", Gmen.DIR .. "/apps.txt") or "")) do
     if not it.sep and not it.apps then apps[#apps + 1] = { group = label, label = it.label, cmd = it.cmd, auto = true } end
   end
-  local function first(a) local c = a.label:sub(1, 1):upper(); return c:match("%a") and c or "#" end
-  table.sort(apps, function(a, b)
-    local fa, fb = first(a), first(b)
-    if (fa == "#") ~= (fb == "#") then return fa == "#" end
-    if a.label:lower() ~= b.label:lower() then return a.label:lower() < b.label:lower() end
-    return a.label < b.label
+  table.sort(apps, function(x, y)
+    if x.label:lower() ~= y.label:lower() then return x.label:lower() < y.label:lower() end
+    return x.label < y.label
   end)
-  if #apps <= 30 then return apps, { { name = label, list = apps } } end
-  local parts, cur, i = {}, nil, 1
-  while i <= #apps do
-    local letter, j = first(apps[i]), i
-    while j < #apps and first(apps[j + 1]) == letter do j = j + 1 end
-    if not cur or #cur.list + (j - i + 1) > 30 then cur = { list = {}, from = letter }; parts[#parts + 1] = cur end
-    for k = i, j do cur.list[#cur.list + 1] = apps[k] end
-    cur.to = letter
-    i = j + 1
+  return apps
+end
+
+-- Finding: with letters in the box, the list is whatever has them (the menu's own items first, then programs);
+-- Gmen.find == "" (the tray's "All apps" line) is every program; nil is the menu as written.
+function Gmen.Filter()
+  if not Gmen.find then return end
+  local f = Gmen.find:lower()
+  Vml("ClearItems", "lstMenu")
+  Gmen.Rows = {}
+  local function add(it, text) Vml("AddItem", "lstMenu", text); Gmen.Rows[#Gmen.Rows + 1] = it end
+  local had = {}
+  if f ~= "" then
+    for _, it in ipairs(Gmen.Items or {}) do
+      local text = (it.sep or it.apps) and "" or ((it.group and (it.group .. "  ›  ") or "") .. it.label)
+      if text ~= "" and text:lower():find(f, 1, true) then add(it, text); had[it.cmd] = true end
+    end
   end
-  for _, c in ipairs(parts) do c.name = label .. " " .. (c.from == c.to and c.from or (c.from .. "–" .. c.to)) end
-  return apps, parts
+  for _, it in ipairs(Gmen.Items or {}) do
+    if it.apps then
+      for _, x in ipairs(it.all or {}) do
+        if (f == "" or x.label:lower():find(f, 1, true)) and not had[x.cmd] then add(x, x.label) end
+      end
+    end
+  end
+  hint(#Gmen.Rows == 0 and "Nothing has those letters in it." or (#Gmen.Rows .. " found. Double-click one to start it, or press Enter for the first."))
+end
+function Gmen.Unfind()
+  if Gmen.find == nil then return end
+  Gmen.find = nil
+  Vml("SetProperty", "txtFind", "Text", "")
 end
 
 -- the list in the window, and the same menu on the tray icon
@@ -537,7 +566,7 @@ end
 
 function Gmen.Render(text)
   local items = Gmen.Parse(text)
-  Gmen.Text = text or ""
+  Gmen.Text, Gmen.Items = text or "", items
   Gmen.Rows, Gmen.Map, Gmen.RecentMap = {}, {}, {}
   Vml("ClearItems", "lstMenu")
   local top, groups, seen = {}, {}, {}
@@ -548,7 +577,7 @@ function Gmen.Render(text)
   end
   for _, it in ipairs(items) do
     if it.apps then
-      it.all, it.parts = Gmen.Apps(it.label)
+      it.all = Gmen.Apps(it.label)
       for _, a in ipairs(it.all) do byKey[it.label .. ">" .. a.label] = byKey[it.label .. ">" .. a.label] or a end
     end
   end
@@ -567,16 +596,8 @@ function Gmen.Render(text)
     elseif it.apps then
       Vml("AddItem", "lstMenu", it.label .. "  ›  " .. #it.all .. " programs on this computer")
       Gmen.Rows[#Gmen.Rows + 1] = it
-      for _, part in ipairs(it.parts) do
-        if #part.list > 0 and not seen[part.name] then
-          seen[part.name] = {}
-          top[#top + 1] = { group = part.name }
-          for _, a in ipairs(part.list) do
-            table.insert(seen[part.name], a.label)
-            Gmen.Map[part.name .. ">" .. a.label] = a
-          end
-        end
-      end
+      top[#top + 1] = it.label .. "…"
+      Gmen.Map[it.label .. "…"] = it
     else
       Vml("AddItem", "lstMenu", (it.group and (it.group .. "  ›  ") or "") .. it.label)
       Gmen.Rows[#Gmen.Rows + 1] = it
@@ -612,12 +633,21 @@ function Gmen.Render(text)
   Gmen.inTray = (Vml("Tray", "gmen: " .. (#Gmen.Rows - #recent) .. " on the menu" .. (Gmen.asstOn and " · assistant access ON" or ""),
     table.concat(menu, "|"), "TrayPick",
     "view-grid-symbolic, gmen-tray.png") or "") == ""
-  return #Gmen.Rows - #recent
+  local n = #Gmen.Rows - #recent
+  Gmen.Filter()                                              -- (looking for something: the list is what was found)
+  return n
 end
 
 function Gmen.Run(it)
   if not it or not it.cmd or it.cmd == "" then return end
-  if it.apps then return hint(it.label .. ": " .. #(it.all or {}) .. " programs, on the tray menu. Start one and it comes to the top of this list.") end
+  if it.apps then                                            -- every program, in the window, to pick from or narrow down
+    Gmen.find = ""
+    Vml("SetProperty", "txtFind", "Text", "")
+    Gmen.Page()
+    Gmen.Render(Gmen.Text)
+    Vml("ShowForm", "Gmen")
+    return hint(it.label .. ": " .. #(it.all or {}) .. " programs. Type a few letters above to narrow them down.")
+  end
   -- A command that begins with the word place: its windows are put back where they were last (the launcher's
   -- --place: Linux for now). Anywhere that cannot be done, the word is dropped and the program simply started.
   local placed = it.cmd:match("^place%s+(.+)$")
@@ -633,6 +663,7 @@ function Gmen.Run(it)
   local keys = { key }
   for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
   Vml("SetSetting", "gmen.recent", table.concat(keys, "\n"))
+  Gmen.Unfind()                                              -- (found and started: back to the menu, with it at the top)
   Gmen.Render(Gmen.Text)
   hint("Started: " .. it.label)
 end
@@ -648,7 +679,7 @@ end
 -- started with --agent) answers for one menu, written for it, and nothing else. Its lines go straight to the list.
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
-Gmen.MINE = { "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
+Gmen.MINE = { "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
@@ -827,6 +858,29 @@ local n = Gmen.Save(Vml("GetProperty", "txtItems", "Text") or "")
 Gmen.Fill(nil)
 Gmen.Page(false)
 Gmen.Hint("Saved: " .. n .. " on the menu.")
+LUA
+
+@Script Find
+Interpreter=lua
+<<LUA
+-- letters typed in the box: the list narrows to what has them; emptied, it is the menu again
+local t = Gmen.Trim(Vml("GetProperty", "txtFind", "Text") or "")
+if t == "" and Gmen.find == "" then return end              -- (every program is showing, and nothing typed yet)
+if (t ~= "" and t or nil) == Gmen.find then return end
+Gmen.find = t ~= "" and t or nil
+Gmen.Render(Gmen.Text)
+if not Gmen.find then Gmen.Hint("Double-click an item to start it. It is all on the tray icon's menu too.") end
+LUA
+
+@Script FindKey
+Interpreter=lua
+<<LUA
+local key = Vml("GetSetting", "event_key") or ""
+if key == "Escape" then
+  Gmen.Unfind(); Gmen.Render(Gmen.Text)
+elseif (key == "Return" or key == "Enter") and Gmen.find and Gmen.Rows[1] then
+  Gmen.Run(Gmen.Rows[1])
+end
 LUA
 
 @Script RunSel
