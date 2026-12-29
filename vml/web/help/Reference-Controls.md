@@ -998,6 +998,7 @@ Has the properties [every control](#every-control) has.
 | `Modal` | true/false | Opened as a dialog: the rest of the app waits until it closes. Default `false`. |
 | `PhoneFit` | choice (Fit, Width, None) | On a phone: Fit scales the form to the screen's width; None leaves it at its own size. |
 | `PhoneTurn` | choice (Any, Portrait, Landscape) | Which way up the phone app is held to. |
+| `RememberPlace` | true/false | An app run by itself opens where (and as big as) it was last left. Default `true`. |
 | `Resizable` | true/false | Applied by the engine when shown. Default `true`. |
 | `WebFit` | choice (Window, Fill) | As a web page on a phone: scale to the screen's width, or leave alone. |
 | `WindowState` | choice (Normal, Maximized, Auto, FullScreen) | How it opens on a computer: Auto is maximised on an HD screen or smaller. |

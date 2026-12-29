@@ -412,6 +412,8 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         if opening:
             w.setWindowOpacity(0.0)                          # build first, then appear: no half-drawn flash
         state = (node.props.get("WindowState") or "").lower()
+        if self.remembers_place(node, w) == "maximised" and state in ("", "auto"):
+            state = "maximized"
         if state == "auto":                                  # maximised on an HD screen or smaller, its own size on a bigger one
             from PySide6.QtGui import QGuiApplication
             scr = w.screen() or QGuiApplication.primaryScreen()
@@ -1587,6 +1589,57 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
             self._kept = {}
         for k, v in self._kept.items():
             self.store.set_setting(k, v)
+
+    # --- an app run by itself opens where it was last left (its first window: its place, its size, maximised or not)
+    PLACE = "vml.place"
+
+    def remembers_place(self, node, w):
+        """Put an app's first window back where it was last closed, and keep watch on where it goes from now on.
+        Only for an app run by itself (it keeps its settings), unless its window says RememberPlace=false. A place
+        that is no longer on any screen is let go. Where the desktop will not let a program place its own window
+        (Wayland, natively), the size still comes back. Returns "maximised" if that is how it was left."""
+        if getattr(self, "_kept_path", None) is None or self.windows or not hasattr(w, "set_title_bar"):
+            return ""
+        if str(node.props.get("RememberPlace", "true")).lower() == "false":
+            return ""
+        from PySide6.QtCore import QEvent, QObject, QPoint
+        from PySide6.QtGui import QGuiApplication
+        can_place = QGuiApplication.platformName() != "wayland"
+        sizable = str(node.props.get("Resizable", "true")).lower() != "false"
+        was = [int(n) for n in re.findall(r"-?\d+", str(getattr(self, "_kept", {}).get(self.PLACE, "")))]
+        left = ""
+        if len(was) == 5:
+            x, y, wide, high, big = was
+            if sizable and 120 <= wide <= 10000 and 80 <= high <= 10000:
+                w.resize(wide, high)
+            grip = QPoint(x + min(wide, w.width()) // 2, y + 12)       # (the middle of its top edge: what one drags it by)
+            if can_place and any(s.availableGeometry().contains(grip) for s in QGuiApplication.screens()):
+                w.move(x, y)
+            left = "maximised" if big else ""
+        engine, held = self, {"at": was[:4] if len(was) == 5 else None}
+
+        def keep():
+            if w.isMinimized() or not w.isVisible():
+                return
+            if not (w.isMaximized() or w.isFullScreen()):
+                held["at"] = [w.x(), w.y(), w.width(), w.height()]
+            if held["at"]:
+                engine._keep(engine.PLACE, ",".join(map(str, held["at"])) + "," + ("1" if w.isMaximized() else "0"))
+
+        settle = QTimer(w)
+        settle.setSingleShot(True)
+        settle.setInterval(700)                              # (once it has stopped moving)
+        settle.timeout.connect(keep)
+
+        class Watch(QObject):
+            def eventFilter(self, obj, ev):
+                if obj is w and ev.type() in (QEvent.Move, QEvent.Resize, QEvent.WindowStateChange):
+                    settle.start()
+                return False
+
+        w._place_watch = Watch(w)
+        w.installEventFilter(w._place_watch)
+        return left
 
     def _keep(self, key, value):
         path = getattr(self, "_kept_path", None)

@@ -1494,6 +1494,7 @@ register(ControlType("Window", make_window, container=True, add_child=single_add
                   Prop("TitleBackground", "colour", "Appearance", apply=lambda n, v: n.widget.colour_bar()),   # (the edge's colour if not set)
                   Prop("TitleForeground", "colour", "Appearance", apply=lambda n, v: n.widget.colour_bar()),   # (black or white, whichever reads)
                   Prop("Resizable", "bool", "Behaviour", default="true"),        # applied by the engine when shown
+                  Prop("RememberPlace", "bool", "Behaviour", default="true"),    # an app run by itself opens where (and as big as) it was last left
                   Prop("Modal", "bool", "Behaviour", default="false"),
                   Prop("MaxWidth", "number", "Layout", apply=lambda n, v: n.widget.setMaximumWidth(int(num(v, 16777215)) or 16777215)),
                   Prop("MaxHeight", "number", "Layout", apply=lambda n, v: n.widget.setMaximumHeight(int(num(v, 16777215)) or 16777215))])
