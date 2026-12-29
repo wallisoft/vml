@@ -163,6 +163,25 @@ QScrollBar::add-page, QScrollBar::sub-page { background: none; }
 """
 
 
+def _pid_alive(pid):
+    """Is that process still running? (Asked without touching it: on Windows os.kill would end it.)"""
+    try:
+        if os.name == "nt":
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(0x100000, False, int(pid))      # (SYNCHRONIZE)
+            if not h:
+                return False
+            still = ctypes.windll.kernel32.WaitForSingleObject(h, 0) == 258        # (WAIT_TIMEOUT: not ended)
+            ctypes.windll.kernel32.CloseHandle(h)
+            return still
+        os.kill(int(pid), 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+
+
 def _x11_to_front(widget):
     """Linux, through X11 (XWayland included): ask the desktop to bring this window forward the way a taskbar does.
     A program asking for itself is refused there when the click was somewhere else (a tray icon, a dock), which
@@ -1647,21 +1666,49 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
         sizable = str(node.props.get("Resizable", "true")).lower() != "false"
         was = [int(n) for n in re.findall(r"-?\d+", str(getattr(self, "_kept", {}).get(self.PLACE, "")))]
         left = ""
+        engine, held = self, {"at": was[:4] if len(was) == 5 else None, "shift": None}
+        open_key = self.PLACE + ".open"                      # where each copy of the app now running has its window
+
+        def others():
+            try:
+                d = json.loads(str(getattr(engine, "_kept", {}).get(open_key) or "{}"))
+            except ValueError:
+                d = {}
+            if not isinstance(d, dict):
+                return {}
+            return {p: v for p, v in d.items() if str(p).isdigit() and int(p) != os.getpid() and isinstance(v, list)
+                    and len(v) == 2 and _pid_alive(int(p))}
+
         if len(was) == 5:
             x, y, wide, high, big = was
             if sizable and 120 <= wide <= 10000 and 80 <= high <= 10000:
                 w.resize(wide, high)
             grip = QPoint(x + min(wide, w.width()) // 2, y + 12)       # (the middle of its top edge: what one drags it by)
             if can_place and any(s.availableGeometry().contains(grip) for s in QGuiApplication.screens()):
-                w.move(x, y)
+                # another copy already there: a step down and across from it, so that both can be seen (and the
+                # place remembered stays the first one's, unless this one is then moved)
+                there, px, py = list(others().values()), x, y
+                for _ in range(8):
+                    if not any(abs(int(o[0]) - px) <= 24 and abs(int(o[1]) - py) <= 24 for o in there):
+                        break
+                    px, py = px + 32, py + 32
+                w.move(px, py)
+                if (px, py) != (x, y):
+                    held["shift"] = (px, py, x, y)
             left = "maximised" if big else ""
-        engine, held = self, {"at": was[:4] if len(was) == 5 else None}
 
         def keep():
             if w.isMinimized() or not w.isVisible():
                 return
             if not (w.isMaximized() or w.isFullScreen()):
-                held["at"] = [w.x(), w.y(), w.width(), w.height()]
+                at, sh = [w.x(), w.y(), w.width(), w.height()], held["shift"]
+                if sh and abs(at[0] - sh[0]) <= 2 and abs(at[1] - sh[1]) <= 2:
+                    held["at"] = [sh[2], sh[3], at[2], at[3]]
+                else:
+                    held["shift"], held["at"] = None, at
+                now = others()
+                now[str(os.getpid())] = [w.x(), w.y()]
+                engine._keep(open_key, json.dumps(now))
             if held["at"]:
                 engine._keep(engine.PLACE, ",".join(map(str, held["at"])) + "," + ("1" if w.isMaximized() else "0"))
 
@@ -1678,6 +1725,11 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
 
         w._place_watch = Watch(w)
         w.installEventFilter(w._place_watch)
+        settle.start()                                       # (so that a second copy knows where this one is)
+        try:
+            QApplication.instance().aboutToQuit.connect(lambda: engine._keep(open_key, json.dumps(others())))
+        except Exception:
+            pass
         return left
 
     def _keep(self, key, value):
