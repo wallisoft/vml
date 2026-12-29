@@ -243,6 +243,9 @@ class _Gnome:
     def kind(self, win):
         return str((getattr(self, "all", {}).get(win) or {}).get("cls") or "").lower()
 
+    def big(self, win):
+        return bool((getattr(self, "all", {}).get(win) or {}).get("max"))
+
     def put(self, win, x, y, w=None, h=None):
         at = self.where(win) or [x, y, 800, 600]
         self.ask("Place", "%s %d %d %d %d" % (win, x, y, w or at[2], h or at[3]))
@@ -300,7 +303,10 @@ def place(key, command):
             if not ours:
                 continue
             at = desk.where(win)
-            if not at:
+            # (a window that opens filling the screen, as a browser's does when its last one did, has no place of
+            # its own to read: it still goes to a kept place, and without one is left as it is until it is made small)
+            big = not at and getattr(desk, "big", lambda w: False)(win)
+            if not at and not big:
                 continue
             slots = [s for s in _places().get(key, []) if isinstance(s, list) and len(s) == 4]
             others = [desk.where(w) for w in now if w != win]
@@ -312,14 +318,15 @@ def place(key, command):
             else:
                 if slots:                                     # every place it has had is taken: beside the last, or stacked
                     lx, ly, lw, lh = slots[-1]
-                    spot, big = None, desk.room(lx + lw // 2, ly + 12)
-                    if os.environ.get("GMEN_NEW") != "stack" and big:
-                        if lx + lw + 8 + at[2] <= big[2]:
+                    aw, ah = (at[2], at[3]) if at else (lw, lh)
+                    spot, scr = None, desk.room(lx + lw // 2, ly + 12)
+                    if os.environ.get("GMEN_NEW") != "stack" and scr:
+                        if lx + lw + 8 + aw <= scr[2]:
                             spot = (lx + lw + 8, ly)
-                        elif ly + lh + 8 + at[3] <= big[3]:
+                        elif ly + lh + 8 + ah <= scr[3]:
                             spot = (lx, ly + lh + 8)
                     spot = spot or (lx + 32, ly + 32)
-                    want = [spot[0], spot[1], at[2], at[3]]
+                    want = [spot[0], spot[1], aw, ah]
                 if len(slots) < SLOTS:
                     free = len(slots)
             if want:
@@ -333,8 +340,11 @@ def place(key, command):
                 continue
             m, at = mine[win], desk.where(win)
             if not at:
+                if m["want"] and m["tries"] < 3:              # (still filling the screen: asked again)
+                    m["tries"] += 1
+                    desk.put(win, *m["want"])
                 continue
-            if m["want"] and m["tries"] < 2 and (abs(at[0] - m["want"][0]) > 4 or abs(at[1] - m["want"][1]) > 4):
+            if m["want"] and m["tries"] < 3 and (abs(at[0] - m["want"][0]) > 4 or abs(at[1] - m["want"][1]) > 4):
                 m["tries"] += 1                               # (a window just opened can be put back by the desktop: again)
                 desk.put(win, *m["want"])
                 continue
