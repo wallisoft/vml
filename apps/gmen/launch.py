@@ -496,10 +496,14 @@ def place(key, command):
                     aw, ah = (at[2], at[3]) if at else (lw, lh)
                     spot, scr = None, desk.room(lx + lw // 2, ly + 12)
                     if os.environ.get("GMEN_NEW") != "stack" and scr:
-                        if lx + lw + 8 + aw <= scr[2]:
+                        if lx + lw + 8 + aw <= scr[2]:              # to its right
                             spot = (lx + lw + 8, ly)
-                        elif ly + lh + 8 + ah <= scr[3]:
+                        elif ly + lh + 8 + ah <= scr[3]:            # else below it
                             spot = (lx, ly + lh + 8)
+                        elif lx - 8 - aw >= scr[0]:                 # else to its left
+                            spot = (lx - 8 - aw, ly)
+                        elif ly - 8 - ah >= scr[1]:                 # else above it
+                            spot = (lx, ly - 8 - ah)
                     spot = spot or (lx + 32, ly + 32)
                     want = [spot[0], spot[1], aw, ah]
                 if len(slots) < SLOTS:
