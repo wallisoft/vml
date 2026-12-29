@@ -18,7 +18,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.17
+Version=0.9.18
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -1604,7 +1604,7 @@ Vml("SetProperty", "txtLink", "Text", "")
 Vml("ClearItems", "lstPeers")
 if got:sub(1, 5) == "ERROR" then return Gmen.Hint("The service could not be asked (" .. Gmen.Trim(got:sub(6)) .. ").") end
 local n = 0
-for each in (got .. "\n"):gmatch("(.-)\r?\n") do
+for each in (got .. "|"):gmatch("(.-)|") do                 -- (one line, the computers set apart by | )
   local one = Gmen.Trim(each)
   if one ~= "" and one ~= "none" then Vml("AddItem", "lstPeers", one); n = n + 1 end
 end
@@ -1716,7 +1716,8 @@ Gmen.FamWrite()
 -- (said to the answering part before it starts: and whether an assistant may ask too, so that switching this on never
 -- wakes a link that was switched off)
 Vml("SetProperty", "txtLink", "Text", "")
-Vml("RunProcess", Gmen.SELF .. " --agent --set family on assistant " .. (Vml("GetSetting", "gmen.assistant") == "on" and "on" or "off"),
+-- (family last: the box that takes the answer keeps only its last line, and that is the one FamGo reads)
+Vml("RunProcess", Gmen.SELF .. " --agent --set assistant " .. (Vml("GetSetting", "gmen.assistant") == "on" and "on" or "off") .. " family on",
     "txtLink", "FamGo", "none")
 LUA
 
@@ -1728,6 +1729,7 @@ Vml("SetProperty", "txtLink", "Text", "")
 if not got:find("family: on", 1, true) or not Gmen.AsstStart() then
   Vml("SetSetting", "gmen.family", "off")
   Gmen.FamWrite()
+  Vml("RunProcess", Gmen.SELF .. " --agent --set family off", "", "", "none")
   return Gmen.Hint("Not switched on: gmen could not start that part of itself.")
 end
 Vml("SetProperty", "chkFamily", "IsChecked", "true")

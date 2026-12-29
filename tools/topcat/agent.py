@@ -486,7 +486,7 @@ def run():
     if only:                                                  # (a quick word first: the wait for work below is a long one)
         try:
             post(c, "machines", {}, timeout=15)
-            tell("connected: an assistant with your link can now use what you ticked")
+            tell("connected: ready to answer for what you have switched on")
             up = True
         except (urllib.error.URLError, OSError, ValueError):
             pass
@@ -496,7 +496,7 @@ def run():
             first, wait = False, 2
             state(c, True)
             if only and up is not True:
-                tell("connected: an assistant with your link can now use what you ticked")
+                tell("connected: ready to answer for what you have switched on")
                 up = True
             if job.get("id"):
                 say("asked:", job.get("app"), job.get("command"), json.dumps(job.get("args"))[:120])
@@ -648,19 +648,20 @@ def peer(a):
     c = conf()
     try:
         mint(c)
+        me = {"machine": c["machine"]}                        # (so the hub knows this computer by name before it ever answers)
         what = a[0] if a else "list"
         if what == "code":
-            got = post(c, "pair_code", {}, timeout=20)
+            got = post(c, "pair_code", me, timeout=20)
             return got.get("code") or "ERROR " + str(got.get("error") or "no code")
         if what == "join":
-            post(c, "pair_join", {"code": " ".join(a[1:])}, timeout=20)
+            post(c, "pair_join", {**me, "code": " ".join(a[1:])}, timeout=20)
             return "linked"
         if what == "off":
             post(c, "unpair", {}, timeout=20)
             return "unlinked"
-        others = [m for m in post(c, "peers", {}, timeout=20) if m.get("machine") != c["machine"]]
-        if what == "list":
-            return "\n".join(m["machine"] + ("" if m.get("online") else "  (not on)") for m in others) or "none"
+        others = [m for m in post(c, "peers", me, timeout=20) if m.get("machine") != c["machine"]]
+        if what == "list":                                    # (one line: gmen's window reads the last line it is given)
+            return " | ".join(m["machine"] + ("" if m.get("online") else "  (not answering)") for m in others) or "none"
         if what == "run" and len(a) >= 3:
             want, item = a[1].lower(), " ".join(a[2:])
             hits = [m for m in others if m["machine"].lower() == want] or \
@@ -669,7 +670,7 @@ def peer(a):
                 return "ERROR " + (f"no linked computer called {a[1]}" if not hits else
                                    f"{a[1]} could be " + " or ".join(m["machine"] for m in hits))
             if not hits[0].get("online"):
-                return f"ERROR {hits[0]['machine']} is not on (or gmen there is not answering)"
+                return f"ERROR {hits[0]['machine']} is not answering (is its box ticked, under My computers?)"
             got = post(c, "call", {"machine": hits[0]["machine"], "app": "gmen", "command": "run", "peer": True,
                                    "args": {"menu": "family", "item": item}}, timeout=60)
             if got.get("ok"):
