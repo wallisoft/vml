@@ -186,10 +186,11 @@ class Engine(DataCommands, ProjectCommands, LibraryCommands, SystemCommands, Ste
                 self.app.setPalette(accent_palette(self.app.palette(), ""))
         if SCROLLBARS not in (self.app.styleSheet() or ""):
             self.app.setStyleSheet((self.app.styleSheet() or "") + SCROLLBARS)
-        if db_path is None:
+        throwaway = db_path is None
+        if throwaway:
             fd, db_path = tempfile.mkstemp(prefix="vml-", suffix=".db")
             os.close(fd)
-        self.store = Store(db_path)
+        self.store = Store(db_path, throwaway=throwaway)
         self.scopes: dict[str, dict[str, Node]] = {}
         self.windows, self.templates, self.themes, self.menubars = [], {}, {}, {}
         self.styles = {}                        # @Style name -> parsed CSS (vml/styles.py), shared by every form

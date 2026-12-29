@@ -45,10 +45,17 @@ def parse_vml(vml_path: str) -> str:
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, throwaway=False):
         self.path = str(path)
         self.db = sqlite3.connect(self.path, isolation_level=None)       # autocommit: scripts' sqlite3 sees changes
         self.db.execute("PRAGMA foreign_keys = ON")
+        if throwaway:
+            # A running app's own working store (a temporary file, gone when it closes): nothing in it has to
+            # outlive a power cut, so each change need not wait for the disk. Changes are still committed one by
+            # one, so a script's sqlite3 sees them at once. (Waiting cost about 5 ms a change: a menu of thirty
+            # items took most of a second to build.)
+            self.db.execute("PRAGMA synchronous = OFF")
+            self.db.execute("PRAGMA journal_mode = MEMORY")
         self.db.executescript(SCHEMA)
 
     def import_vml(self, vml_path):
