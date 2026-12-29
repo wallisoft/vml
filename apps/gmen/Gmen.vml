@@ -18,12 +18,12 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.10
+Version=0.9.11
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
 Width=470
-Height=772
+Height=800
 AppBar=true
 OnOpened=Start
 OnClosing=Closing
@@ -242,6 +242,16 @@ Foreground=#D1D5DB
 Content=A window with no free place opens beside the last (off: stacked)
 OnClick=Tile
 
+@CheckBox chkAddon
+Parent=c
+Canvas.Left=20
+Canvas.Top=646
+Width=430
+Height=26
+Foreground=#D1D5DB
+Content=Place any program's windows, through the desktop (a GNOME add-on)
+OnClick=Addon
+
 @CheckBox chkOwn
 Parent=c
 Canvas.Left=20
@@ -265,7 +275,7 @@ OnClick=Boot
 @Button btnText
 Parent=c
 Canvas.Left=20
-Canvas.Top=654
+Canvas.Top=682
 Width=210
 Height=36
 Content=Edit as text…
@@ -274,7 +284,7 @@ OnClick=TextPage
 @Button btnAgents
 Parent=c
 Canvas.Left=240
-Canvas.Top=654
+Canvas.Top=682
 Width=210
 Height=36
 Content=Assistants…
@@ -746,7 +756,7 @@ end
 -- started with --agent) answers for one menu, written for it, and nothing else. Its lines go straight to the list.
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
-Gmen.MINE = { "chkOwn", "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
+Gmen.MINE = { "chkAddon", "chkOwn", "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
               "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
@@ -758,6 +768,7 @@ function Gmen.Page(which)                                    -- nil or false: th
   for _, n in ipairs(Gmen.TEXT) do Vml("SetControlVisible", n, page == "text" and "true" or "false") end
   for _, n in ipairs(Gmen.THEIRS) do Vml("SetControlVisible", n, page == "theirs" and "true" or "false") end
   if Gmen.WIN then Vml("SetControlVisible", "chkOwn", "false") end       -- (Windows draws gmen's own menu anyway)
+  if not Gmen.GNOME then Vml("SetControlVisible", "chkAddon", "false") end
 end
 
 -- ---- the menu's editor. The menu stays one text file; each change here rewrites the line it is about and nothing
@@ -905,6 +916,11 @@ Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == 
 Vml("SetProperty", "chkTile", "IsChecked", Vml("GetSetting", "gmen.new") == "stack" and "false" or "true")
 Vml("SetProperty", "chkOwn", "IsChecked", Vml("GetSetting", "gmen.tray") == "own" and "true" or "false")
 if WIN then Vml("SetControlVisible", "chkOwn", "false") end
+-- (the add-on is GNOME's: the box is there on a GNOME desktop, and says how things really are once asked)
+Gmen.GNOME = not WIN and ((os.getenv("XDG_CURRENT_DESKTOP") or ""):upper():find("GNOME", 1, true) ~= nil)
+Vml("SetProperty", "chkAddon", "IsChecked", Vml("GetSetting", "gmen.addon") == "on" and "true" or "false")
+if not Gmen.GNOME then Vml("SetControlVisible", "chkAddon", "false")
+elseif Gmen.SELF ~= "" then Vml("RunProcess", Gmen.SELF .. " --gnome-addon status", "txtLink", "AddonSaid", "none") end
 if Vml("LaunchedAtBoot") == "true" and Gmen.inTray then Vml("HideForm", "Gmen") end
 Vml("RunScript", "DockAsk")
 LUA
@@ -1008,6 +1024,48 @@ elseif Gmen.Map[what] then
   Gmen.Run(Gmen.Map[what])
 elseif Gmen.RecentMap[what] then
   Gmen.Run(Gmen.RecentMap[what])
+end
+LUA
+
+@Script Addon
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkAddon", "IsChecked") or "") == "true"
+if Gmen.SELF == "" then return Gmen.Hint("That needs gmen as installed.") end
+if on then
+  local yes = Vml("ConfirmDialog", "Add gmen's GNOME add-on?\n\n" ..
+    "It lets the desktop itself put windows where they were, so any program can be placed (your browser too), " ..
+    "sharp, with nothing run through the older X11 layer.\n\n" ..
+    "It is a small add-on to the desktop that answers gmen and nothing else: it lists the open windows and moves " ..
+    "one when gmen asks. It draws nothing and keeps nothing.\n\n" ..
+    "The desktop takes it in when you next log in. Untick this box to take it off again.", "gmen")
+  if yes ~= true and yes ~= "true" and yes ~= "True" then
+    return Vml("SetProperty", "chkAddon", "IsChecked", "false")
+  end
+end
+Gmen.addonAsked = on and "on" or "off"
+Vml("RunProcess", Gmen.SELF .. " --gnome-addon " .. Gmen.addonAsked, "txtLink", "AddonSaid", "none")
+LUA
+
+@Script AddonSaid
+Interpreter=lua
+<<LUA
+local said = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or ""):match("addon:%s*(%a+)") or ""
+Vml("SetProperty", "txtLink", "Text", "")
+local asked = Gmen.addonAsked
+Gmen.addonAsked = nil
+if said == "none" then return Vml("SetControlVisible", "chkAddon", "false") end
+local on = said == "on" or said == "next"
+if said ~= "" then
+  Vml("SetSetting", "gmen.addon", on and "on" or "off")
+  Vml("SetProperty", "chkAddon", "IsChecked", on and "true" or "false")
+end
+if asked == "on" then
+  Gmen.Hint(said == "on" and "The add-on is working: ticked items' windows are placed by the desktop itself."
+    or said == "next" and "The add-on is in place. Log out and in once, and the desktop will take it in."
+    or "The add-on could not be put in place (" .. (said ~= "" and said or "no answer") .. ").")
+elseif asked == "off" then
+  Gmen.Hint("The add-on is switched off. It stops at your next login.")
 end
 LUA
 

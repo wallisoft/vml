@@ -6,6 +6,9 @@
                           a command's output, and pause, kill and delete for what is still running
     gmen --ask TEXT       one yes/no question on this screen (exit 0: yes; 1: no, closed, or a minute went by): how
                           an item marked to ask first gets the person's own yes
+    gmen --gnome-addon on|off|status   gmen's GNOME add-on, through which the desktop itself places windows (so
+                          native programs can be placed, with nothing run through the X11 layer): answers addon: on
+                          (working now), next (from the next login), off, none (not a GNOME desktop)
     gmen --apps           list this computer's programs again (apps.txt beside the menu: what Label = @apps shows)
     gmen --place KEY CMD  start a menu item's program and put its window where it was last (an item whose command
                           begins with the word place: see place() below)
@@ -352,6 +355,56 @@ def place(key, command):
             return 0                                          # nothing of ours on the screen (any more)
 
 
+# ---- gmen's GNOME add-on (apps/gmen/gnome): put where the desktop looks for add-ons, and marked to load. A desktop
+# takes a new add-on in at login, so "next" is the answer until then. Taking it off only unmarks it.
+ADDON = "gmen@wallisoft.uk"
+
+
+def gnome_addon(what):
+    import ast
+    import shutil
+    import subprocess
+    if os.name == "nt" or "GNOME" not in (os.environ.get("XDG_CURRENT_DESKTOP") or "").upper():
+        return "none"                                        # (not a GNOME desktop: nothing to add to)
+
+    def marked():
+        got = _out("gsettings", "get", "org.gnome.shell", "enabled-extensions").replace("@as ", "").strip()
+        try:
+            return [str(x) for x in ast.literal_eval(got or "[]")]
+        except (ValueError, SyntaxError):
+            return None
+
+    def mark(on):
+        now = marked()
+        if now is None:
+            return False
+        if on == (ADDON in now):
+            return True
+        now = now + [ADDON] if on else [x for x in now if x != ADDON]
+        return subprocess.call(["gsettings", "set", "org.gnome.shell", "enabled-extensions", str(now)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+
+    there = Path.home() / ".local" / "share" / "gnome-shell" / "extensions" / ADDON
+    if what == "on":
+        src = find("gmen/gnome/" + ADDON, "gnome/" + ADDON)
+        if not src:
+            return "missing"
+        try:
+            there.mkdir(parents=True, exist_ok=True)
+            for f in ("extension.js", "metadata.json"):
+                shutil.copyfile(src / f, there / f)
+        except OSError:
+            return "failed"
+        if not mark(True):
+            return "failed"
+    elif what == "off":
+        mark(False)
+        return "off"
+    if _Gnome().ok():
+        return "on"
+    return "next" if (there / "extension.js").exists() and ADDON in (marked() or []) else "off"
+
+
 # ---- every program on this computer, for a menu line whose command is @apps (Label = @apps). The list is written
 # beside the menu as apps.txt, in the menu's own form (Name = command), each time gmen starts.
 APPS = Path.home() / ".config" / "gmen" / "apps.txt"
@@ -455,6 +508,9 @@ def list_apps():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--gnome-addon"]:
+        print("addon: " + gnome_addon((sys.argv[2:3] or ["status"])[0]))
+        sys.exit(0)
     if sys.argv[1:2] == ["--apps"]:
         print(write_apps(), "programs listed in", APPS)
         sys.exit(0)
