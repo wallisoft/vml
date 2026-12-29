@@ -345,6 +345,17 @@ def answer_gmen(c, job):
         except (OSError, ValueError):
             live = {}
         full = live.get("shell") == "always"
+        # Another of the owner's computers (linked by a code, in gmen's window): held to the one menu opened to
+        # them, family.menu, and to asking for an item on it by name. Never the shell, whatever is switched on.
+        family = str(job.get("caller") or "") == "agent:family"
+        if family:
+            if not live.get("family"):
+                return {"error": "this computer has not opened its menu to its owner's other computers"}
+            if app != "gmen" or command not in ("menu", "run"):
+                return {"error": "a linked computer can ask for the menu opened to it, or for one item on it"}
+            args = {**args, "menu": "family"}
+        elif live.get("assistant") is False:
+            return {"error": "assistant access is switched off at this computer"}
         if app == "topcat":
             if command == "hello":
                 return {"machine": c["machine"], "only": "gmen", "apps": ["gmen"], "shell": full,
@@ -363,7 +374,10 @@ def answer_gmen(c, job):
         if app != "gmen" or command not in ("menus", "menu", "run", "run-ask"):
             return {"error": nothing_else}
         g, yes = gmen_worker(), False
-        if command in ("run", "run-ask"):
+        g.AGENT = "family" if family else "assistant"
+        if family and command == "run":
+            tell("another of your computers started:  " + str(args.get("item") or "")[:100])
+        if command in ("run", "run-ask") and not family:
             command = "run"
             it = g.item(str(args.get("menu") or ""), str(args.get("item") or ""))
             if it and it["ask"]:
@@ -619,10 +633,56 @@ def set_value(key, value):
         c["level"] = value if value in ("look", "do", "ask") else "ask"
     elif key == "show":                                       # gmen: open its page when an assistant starts running commands
         c["show"] = value != "off"
+    elif key in ("family", "assistant"):                      # gmen: who may ask (its owner's other computers; an assistant)
+        c[key] = value == "on"
     save_conf(c)
     if c.get("token") and not c.get("only"):                  # (gmen's own agent reads its settings afresh each time)
         switch("restart")
     print(f"{key}: {value}")
+
+
+def peer(a):
+    """gmen's link between one owner's computers, as one line of text (ERROR first when it did not work).
+    code: a code to type at the other computer; join CODE; list; off (unlink all);
+    run MACHINE ITEM: ask that computer for an item on the menu it opened to us, by name."""
+    c = conf()
+    try:
+        mint(c)
+        what = a[0] if a else "list"
+        if what == "code":
+            got = post(c, "pair_code", {}, timeout=20)
+            return got.get("code") or "ERROR " + str(got.get("error") or "no code")
+        if what == "join":
+            post(c, "pair_join", {"code": " ".join(a[1:])}, timeout=20)
+            return "linked"
+        if what == "off":
+            post(c, "unpair", {}, timeout=20)
+            return "unlinked"
+        others = [m for m in post(c, "peers", {}, timeout=20) if m.get("machine") != c["machine"]]
+        if what == "list":
+            return "\n".join(m["machine"] + ("" if m.get("online") else "  (not on)") for m in others) or "none"
+        if what == "run" and len(a) >= 3:
+            want, item = a[1].lower(), " ".join(a[2:])
+            hits = [m for m in others if m["machine"].lower() == want] or \
+                   [m for m in others if m["machine"].lower().startswith(want)]
+            if len(hits) != 1:
+                return "ERROR " + (f"no linked computer called {a[1]}" if not hits else
+                                   f"{a[1]} could be " + " or ".join(m["machine"] for m in hits))
+            if not hits[0].get("online"):
+                return f"ERROR {hits[0]['machine']} is not on (or gmen there is not answering)"
+            got = post(c, "call", {"machine": hits[0]["machine"], "app": "gmen", "command": "run", "peer": True,
+                                   "args": {"menu": "family", "item": item}}, timeout=60)
+            if got.get("ok"):
+                return f"started {got.get('started') or item} on {hits[0]['machine']}"
+            return "ERROR " + str(got.get("error") or got)
+        return "ERROR code | join CODE | list | off | run MACHINE ITEM"
+    except urllib.error.HTTPError as e:
+        try:
+            return "ERROR " + str(json.loads(e.read().decode("utf-8")).get("error") or e)
+        except (ValueError, OSError):
+            return "ERROR " + str(e)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return "ERROR " + str(e)
 
 
 def follow(jid):
@@ -654,8 +714,10 @@ if __name__ == "__main__":
     if "--follow" in sys.argv:
         sys.exit(follow(sys.argv[sys.argv.index("--follow") + 1]))
     if "--set" in sys.argv:
-        i = sys.argv.index("--set")
-        set_value(sys.argv[i + 1], sys.argv[i + 2])
+        rest = sys.argv[sys.argv.index("--set") + 1:]         # (one or more: key value key value)
+        while len(rest) >= 2 and not rest[0].startswith("--"):
+            set_value(rest[0], rest[1])
+            rest = rest[2:]
         sys.exit(0)
     for flag, act in (("--kill", "stop"), ("--pause", "pause"), ("--resume", "resume")):
         if flag in sys.argv:                                  # TopCat's window: pause / resume / stop a build
@@ -691,6 +753,9 @@ if __name__ == "__main__":
         except OSError:
             pass
         print(json.dumps({"removed": ids}))
+        sys.exit(0)
+    if "--peer" in sys.argv:                                   # gmen: this owner's other computers
+        print(peer(sys.argv[sys.argv.index("--peer") + 1:]))
         sys.exit(0)
     if "--link" in sys.argv or "--newlink" in sys.argv:        # gmen's window: the link an assistant is given
         c = conf()

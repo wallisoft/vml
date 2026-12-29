@@ -105,18 +105,41 @@ def run(name, label, yes):
     items = read(name)
     if items is None:
         return out({"error": f"There is no menu called {name!r} for assistants on this machine."})
-    it = next((i for i in items if i["label"].lower() == label.strip().lower()), None)
+    want = label.strip().lower()
+    it = next((i for i in items if i["label"].lower() == want), None)
+    if not it:                                                # (said without its group: fine, if only one is called that)
+        short = [i for i in items if i["label"].rpartition(">")[2].strip().lower() == want]
+        it = short[0] if len(short) == 1 else None
     if not it:
         return out({"error": f"{label!r} is not on the {name} menu.", "on_it": [i["label"] for i in items]})
     if it["ask"] and not yes:
         return out({"error": f"{it['label']!r} is marked to ask first: use run-ask, which waits for the person's yes."})
     env = dict(os.environ)
     more = {}
-    if os.name == "nt":                                       # (its own window group, so it outlives whoever asked)
-        argv = shlex.split(it["command"], posix=False)
+    placed = re.match(r"place\s+(.+)$", it["command"])
+    me = []
+    try:
+        me = json.loads(os.environ.get("GMEN_SHOW") or "[]")   # (how gmen starts itself: the launcher says)
+    except ValueError:
+        pass
+    if placed and me:                                         # its windows go where they were last: gmen's own --place
+        key = ">".join(p.strip() for p in it["label"].split(">"))
+        argv = [str(x) for x in me] + ["--place", key, placed.group(1)]
+        if os.name == "nt":
+            more["creationflags"] = 0x00000200 | 0x00000008
+        else:
+            more["start_new_session"] = True
+    elif os.name == "nt":                                     # (its own window group, so it outlives whoever asked)
+        if placed:
+            it = {**it, "command": placed.group(1)}
+        argv = it["command"]                                  # (as written, straight to Windows: split and joined
         more["creationflags"] = 0x00000200 | 0x00000008        # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
+        #                                                       again, its quotes and backslashes change)
     else:
+        if placed:
+            it = {**it, "command": placed.group(1)}
         argv = shlex.split(it["command"])
+    if os.name != "nt":
         uid = os.getuid()
         env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{uid}")
         env.setdefault("DBUS_SESSION_BUS_ADDRESS", f"unix:path=/run/user/{uid}/bus")

@@ -18,7 +18,7 @@
 
 @Window Gmen
 Title=gmen
-Version=0.9.15
+Version=0.9.16
 Icon=gmen.png
 TitleBar=Own
 Accent=#7C3AED
@@ -276,19 +276,28 @@ OnClick=Boot
 Parent=c
 Canvas.Left=20
 Canvas.Top=682
-Width=210
+Width=138
 Height=36
 Content=Edit as text…
 OnClick=TextPage
 
 @Button btnAgents
 Parent=c
-Canvas.Left=240
+Canvas.Left=166
 Canvas.Top=682
-Width=210
+Width=138
 Height=36
 Content=Assistants…
 OnClick=AsstPage
+
+@Button btnOthers
+Parent=c
+Canvas.Left=312
+Canvas.Top=682
+Width=138
+Height=36
+Content=My computers…
+OnClick=OthersPage
 
 # ---- the whole menu as text (for a line across, a note, or many changes at once)
 @TextBlock lblText
@@ -489,6 +498,125 @@ IsVisible=false
 Content=Stop it now
 OnClick=AsstOff
 
+# ---- my other computers: the same window again (My computers… and back)
+@TextBlock lblO1
+Parent=c
+Canvas.Left=20
+Canvas.Top=100
+Width=430
+Height=26
+IsVisible=false
+FontSize=16
+FontWeight=Bold
+Foreground=#C4B5FD
+Text=My other computers
+
+@TextBlock lblO2
+Parent=c
+Canvas.Left=20
+Canvas.Top=128
+Width=430
+Height=92
+IsVisible=false
+TextWrapping=Wrap
+FontSize=12
+Foreground=#D1D5DB
+Text=Link this computer to another of yours: show a code on one and type it into gmen on the other. A linked computer can ask this one to start an item on your menu, by its name, and nothing else. It cannot send a command of its own, and it cannot reach the shell. Off unless you tick the box.
+
+@CheckBox chkFamily
+Parent=c
+Canvas.Left=20
+Canvas.Top=226
+Width=430
+Height=26
+IsVisible=false
+CheckColor=#EF4444
+Foreground=#FDE68A
+Content=On: my linked computers may start the items on my menu
+OnClick=FamSwitch
+
+@Button btnPairCode
+Parent=c
+Canvas.Left=20
+Canvas.Top=264
+Width=430
+Height=34
+IsVisible=false
+Content=Show a code to type there
+OnClick=PairCode
+
+@TextBox txtPair
+Parent=c
+Canvas.Left=20
+Canvas.Top=308
+Width=210
+Height=32
+IsVisible=false
+FontSize=14
+Text=
+
+@Button btnPairJoin
+Parent=c
+Canvas.Left=240
+Canvas.Top=307
+Width=210
+Height=34
+IsVisible=false
+Content=Link, using their code
+OnClick=PairJoin
+
+@TextBlock lblO3
+Parent=c
+Canvas.Left=20
+Canvas.Top=352
+Width=430
+Height=18
+IsVisible=false
+FontSize=12
+Foreground=#D1D5DB
+Text=Linked computers:
+
+@ListBox lstPeers
+Parent=c
+Canvas.Left=20
+Canvas.Top=374
+Width=430
+Height=110
+IsVisible=false
+FontSize=13
+
+@TextBlock lblO4
+Parent=c
+Canvas.Left=20
+Canvas.Top=492
+Width=430
+Height=76
+IsVisible=false
+TextWrapping=Wrap
+FontSize=12
+Foreground=#D1D5DB
+Text=To start something on one of them from this menu, add a line like:    Kodi on a8 = @a8 Kodi    (@, the start of that computer's name, then the item's name on its menu). The same works inside a set line, so one item can start a whole panel across computers.
+
+@Button btnOthersBack
+Parent=c
+Canvas.Left=20
+Canvas.Top=578
+Width=210
+Height=36
+IsVisible=false
+Content=‹ My menu
+OnClick=AsstBack
+
+@Button btnPairOff
+Parent=c
+Canvas.Left=240
+Canvas.Top=578
+Width=210
+Height=36
+IsVisible=false
+Content=Unlink all
+OnClick=PairOff
+
 @TextBox txtLink
 Parent=c
 Canvas.Left=20
@@ -683,11 +811,11 @@ function Gmen.Render(text)
     menu[#menu + 1] = type(t) == "table" and (t.group .. ">" .. table.concat(seen[t.group], ";")) or t
   end
   if #menu > 0 then menu[#menu + 1] = "-" end
-  if Gmen.asstOn then menu[#menu + 1] = "Stop assistant access" end
+  if Gmen.AsstIs() then menu[#menu + 1] = "Stop assistant access" end
   menu[#menu + 1] = "Open gmen"
   menu[#menu + 1] = "Exit"
   -- (the hat is the logo: at tray size four squares read better, and on Linux the desktop draws its own)
-  Gmen.inTray = (Vml("Tray", "gmen: " .. (#Gmen.Rows - #recent) .. " on the menu" .. (Gmen.asstOn and " · assistant access ON" or ""),
+  Gmen.inTray = (Vml("Tray", "gmen: " .. (#Gmen.Rows - #recent) .. " on the menu" .. (Gmen.AsstIs() and " · assistant access ON" or ""),
     table.concat(menu, "|"), "TrayPick",
     "view-grid-symbolic, gmen-tray.png", Gmen.TRAYHOW) or "") == ""
   local n = #Gmen.Rows - #recent
@@ -714,12 +842,16 @@ function Gmen.Run(it)
       if name ~= "" then
         local k = (name:gsub("%s*>%s*", ">"))
         local one = (Gmen.ByKey or {})[k] or (Gmen.ByLabel or {})[k]
-        if one and not one.apps and not one.cmd:match("^set%s") then Gmen.Launch(one); n = n + 1 else missing[#missing + 1] = name end
+        if name:match("^@%S+%s+.+$") then                    -- (one on another computer: @a8 Kodi)
+          Gmen.Launch({ label = name, cmd = name }); n = n + 1
+        elseif one and not one.apps and not one.cmd:match("^set%s") then Gmen.Launch(one); n = n + 1 else missing[#missing + 1] = name end
       end
     end
     said = it.label .. ": started " .. n .. (#missing > 0 and (". Not on the menu: " .. table.concat(missing, ", ")) or "")
   else
     Gmen.Launch(it)
+    local there = it.cmd:match("^@(%S+)%s+.+$")
+    if there then said = "Asking " .. there .. " to start it..." end
   end
   local keys = { key }
   for _, k in ipairs(Gmen.Recent()) do if k ~= key and #keys < Gmen.KEEP then keys[#keys + 1] = k end end
@@ -732,6 +864,17 @@ end
 function Gmen.Launch(it)
   -- A command that begins with the word place: its windows are put back where they were last (the launcher's
   -- --place). Anywhere that cannot be done, the word is dropped and the program simply started.
+  local where, what = it.cmd:match("^@(%S+)%s+(.+)$")
+  if where then                                              -- on another of this owner's computers: asked for by name
+    if Gmen.SELF == "" then return hint("Starting things on another computer needs gmen as installed.") end
+    local function q(s)
+      if WIN then return '"' .. s:gsub('"', "") .. '"' end
+      return "'" .. s:gsub("'", "'\\''") .. "'"
+    end
+    Vml("SetProperty", "txtLink", "Text", "")
+    Vml("RunProcess", Gmen.SELF .. " --agent --peer run " .. q(where) .. " " .. q(what), "txtLink", "PeerSaid", WIN and "none" or "bash")
+    return
+  end
   local placed = it.cmd:match("^place%s+(.+)$")
   local key = (it.group and (it.group .. ">") or "") .. it.label
   local how = Vml("GetSetting", "gmen.new") == "stack" and "stack" or "tile"
@@ -757,6 +900,7 @@ function Gmen.Save(text)
   Vml("FileWrite", Gmen.FILE, text)
   local n = Gmen.Render(text)
   Gmen.AsstWrite()                                           -- (an assistant's menus follow yours)
+  Gmen.FamWrite()                                            -- (and so does what your other computers may start)
   return n
 end
 
@@ -765,13 +909,15 @@ end
 Gmen.SELF = os.getenv("GMEN_SELF_CMD") or ""                 -- (how to start ourselves again: the launcher says)
 Gmen.AMENU = Gmen.DIR .. "/agents/assistant.menu"
 Gmen.MINE = { "chkAddon", "chkOwn", "chkPlace", "chkTile", "txtFind", "lstMenu", "btnRun", "btnAdd", "btnSub", "btnDel", "btnUp", "btnDown", "lblT", "txtTitle", "lblC", "txtCmd",
-              "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents" }
+              "lblG", "txtGroup", "btnApply", "lblEdit", "chkBoot", "btnText", "btnAgents", "btnOthers" }
+Gmen.OTHERS = { "lblO1", "lblO2", "chkFamily", "btnPairCode", "txtPair", "btnPairJoin", "lblO3", "lstPeers", "lblO4", "btnOthersBack", "btnPairOff" }
 Gmen.TEXT = { "lblText", "txtItems", "btnSave", "btnTextBack" }
 Gmen.THEIRS = { "lblA1", "lblA2", "chkAsst", "lblA3", "lstAsstMenus", "chkShell", "chkShow", "btnAsstCopy", "btnAsstNew", "btnAsstConsole",
                 "lblA4", "lstAct", "btnAsstBack", "btnAsstStop" }
 Gmen.Hint, Gmen.Trim, Gmen.Clean = hint, trim, clean
 function Gmen.Page(which)                                    -- nil or false: the menu; "text"; anything else: the assistant's
-  local page = (which == "text" and "text") or (which and "theirs") or "mine"
+  local page = (which == "text" and "text") or (which == "others" and "others") or (which and "theirs") or "mine"
+  for _, n in ipairs(Gmen.OTHERS) do Vml("SetControlVisible", n, page == "others" and "true" or "false") end
   for _, n in ipairs(Gmen.MINE) do Vml("SetControlVisible", n, page == "mine" and "true" or "false") end
   for _, n in ipairs(Gmen.TEXT) do Vml("SetControlVisible", n, page == "text" and "true" or "false") end
   for _, n in ipairs(Gmen.THEIRS) do Vml("SetControlVisible", n, page == "theirs" and "true" or "false") end
@@ -828,6 +974,22 @@ function Gmen.Move(by)
   hint("Moved: " .. it.label)
 end
 function Gmen.Note(line) Vml("AddItem", "lstAct", os.date("%H:%M  ") .. line) end
+function Gmen.AsstIs() return Gmen.asstOn == true and Vml("GetSetting", "gmen.assistant") == "on" end
+-- What this owner's other computers may start, when that is switched on (My computers…): every item of the menu
+-- but the ones that are not a program here (a set, the list of all programs, an item on another computer).
+Gmen.FMENU = Gmen.DIR .. "/agents/family.menu"
+function Gmen.FamWrite()
+  local out = { "# Written by gmen: what this computer's owner's other computers may start. Anything changed here is written over." }
+  if Vml("GetSetting", "gmen.family") == "on" then
+    for _, it in ipairs(Gmen.Parse(Gmen.Text or "")) do
+      if not it.sep and not it.apps and not it.cmd:match("^set%s") and it.cmd:sub(1, 1) ~= "@" then
+        out[#out + 1] = (it.group and (it.group .. " > ") or "") .. it.label .. " = " .. it.cmd
+      end
+    end
+  end
+  Vml("FileWrite", Gmen.FMENU, table.concat(out, "\n") .. "\n")
+  return #out - 1
+end
 function Gmen.AsstStart()
   if Gmen.SELF == "" or Gmen.asstOn then return Gmen.asstOn end
   Gmen.asst = Vml("RunProcess", Gmen.SELF .. " --agent", "lstAct", "AsstEnded", "none") or ""
@@ -917,7 +1079,8 @@ end
 Vml("SetProperty", "txtItems", "Text", text)
 Gmen.Render(text)                                            -- (a second gmen goes no further than this: see Tray)
 Gmen.AsstWrite()
-if Vml("GetSetting", "gmen.assistant") == "on" and Gmen.SELF ~= "" and Gmen.AsstStart() then   -- (as it was left)
+Gmen.FamWrite()
+if (Vml("GetSetting", "gmen.assistant") == "on" or Vml("GetSetting", "gmen.family") == "on") and Gmen.SELF ~= "" and Gmen.AsstStart() then   -- (as it was left)
   Gmen.Render(text)                                          -- (the tray says that it is on)
 end
 Vml("SetProperty", "chkBoot", "IsChecked", Vml("GetSetting", "gmen.at_boot") == "on" and "true" or "false")
@@ -1022,7 +1185,7 @@ Interpreter=lua
 local what = (args or {})[1] or ""
 if what == "open" or what == "Open gmen" then
   Vml("ShowForm", "Gmen")
-  if what == "open" and Gmen.asstOn and Gmen.shellOn then Vml("RunScript", "AsstPage") end   -- (it is at work: show what it does)
+  if what == "open" and Gmen.AsstIs() and Gmen.shellOn then Vml("RunScript", "AsstPage") end   -- (it is at work: show what it does)
 elseif what == "Stop assistant access" then
   Vml("RunScript", "AsstOff")
 elseif what == "Exit" then
@@ -1129,12 +1292,12 @@ LUA
 Interpreter=lua
 <<LUA
 Gmen.AsstList()
-Vml("SetProperty", "chkAsst", "IsChecked", Gmen.asstOn and "true" or "false")
+Vml("SetProperty", "chkAsst", "IsChecked", Gmen.AsstIs() and "true" or "false")
 Vml("SetProperty", "chkShell", "IsChecked", Gmen.shellOn and "true" or "false")
 Vml("SetProperty", "chkShow", "IsChecked", Vml("GetSetting", "gmen.assistant.show") == "off" and "false" or "true")
 Gmen.Page(true)
 Gmen.Hint(Gmen.SELF == "" and "Assistant access needs gmen as installed (this one was started from its source file)."
-          or Gmen.asstOn and (Gmen.shellOn and "Assistant access is ON, with full control." or "Assistant access is ON.")
+          or Gmen.AsstIs() and (Gmen.shellOn and "Assistant access is ON, with full control." or "Assistant access is ON.")
           or "Assistant access is off: nothing outside this computer can reach gmen.")
 LUA
 
@@ -1171,6 +1334,7 @@ Interpreter=lua
 local link, why = Gmen.LinkGot()
 if not link then return Gmen.Hint("Not switched on: the service could not be reached (" .. (why ~= "" and why or "no answer") .. ").") end
 if not Gmen.AsstStart() then return Gmen.Hint("Not switched on: gmen could not start that part of itself.") end
+Vml("RunProcess", Gmen.SELF .. " --agent --set assistant on", "", "", "none")
 Vml("SetSetting", "gmen.assistant", "on")
 Vml("SetProperty", "chkAsst", "IsChecked", "true")
 Gmen.Note("switched on, by you")
@@ -1181,11 +1345,14 @@ LUA
 @Script AsstOff
 Interpreter=lua
 <<LUA
-local was = Gmen.asstOn
-Gmen.AsstStop()
+local was = Gmen.AsstIs()
+local fam = Vml("GetSetting", "gmen.family") == "on"         -- (your other computers are answered by the same part: it stays for them)
+if not fam then Gmen.AsstStop() end
 Vml("SetSetting", "gmen.assistant", "off")
+if Gmen.SELF ~= "" then                                      -- (said to the answering part too: its link is refused from now)
+  Vml("RunProcess", Gmen.SELF .. " --agent --set assistant off shell off", "", "", "none")
+end
 if Gmen.shellOn and Gmen.SELF ~= "" then                     -- stopping takes full control away with it: on again starts safe
-  Vml("RunProcess", Gmen.SELF .. " --agent --set shell off", "", "", "none")
   Gmen.shellOn = false
   Vml("SetSetting", "gmen.assistant.shell", "off")
   Vml("SetProperty", "chkShell", "IsChecked", "false")
@@ -1193,7 +1360,8 @@ end
 Vml("SetProperty", "chkAsst", "IsChecked", "false")
 if was then Gmen.Note("switched off, by you") end
 Gmen.Render(Gmen.Text)
-Gmen.Hint("Assistant access is off: nothing outside this computer can reach gmen.")
+Gmen.Hint(fam and "Assistant access is off. Your linked computers can still start what is on your menu (My computers…)."
+          or "Assistant access is off: nothing outside this computer can reach gmen.")
 LUA
 
 @Script AsstEnded
@@ -1211,7 +1379,7 @@ LUA
 Interpreter=lua
 <<LUA
 if Gmen.SELF == "" then return Gmen.Hint("Assistant access needs gmen as installed.") end
-if not Gmen.asstOn then return Gmen.Hint("Switch it on first: until then there is no link to give.") end
+if not Gmen.AsstIs() then return Gmen.Hint("Switch it on first: until then there is no link to give.") end
 if Gmen.Link(false, "AsstCopied") then Gmen.Hint("Getting the link...") end
 LUA
 
@@ -1229,7 +1397,7 @@ Interpreter=lua
 <<LUA
 if Gmen.SELF == "" then return Gmen.Hint("Assistant access needs gmen as installed.") end
 local yes = Vml("ConfirmDialog", "Make a new link?\n\nThe old one stops working at once, wherever it was given. " ..
-  "Your assistant will need the new one.", "gmen")
+  "Your assistant will need the new one. This computer's links to your other computers go with it.", "gmen")
 if yes ~= true and yes ~= "true" and yes ~= "True" then return end
 Gmen.wasOn = Gmen.asstOn
 Gmen.AsstStop()
@@ -1409,6 +1577,172 @@ LUA
 Interpreter=lua
 <<LUA
 Gmen.Move(1)
+LUA
+
+@Script OthersPage
+Interpreter=lua
+<<LUA
+Vml("SetProperty", "chkFamily", "IsChecked", (Gmen.asstOn and Vml("GetSetting", "gmen.family") == "on") and "true" or "false")
+Gmen.Page("others")
+if Gmen.SELF == "" then return Gmen.Hint("Linking computers needs gmen as installed (this one was started from its source file).") end
+Gmen.Hint("Looking for your linked computers...")
+Vml("RunScript", "PeerList")
+LUA
+
+@Script PeerList
+Interpreter=lua
+<<LUA
+Vml("SetProperty", "txtLink", "Text", "")
+Vml("RunProcess", Gmen.SELF .. " --agent --peer list", "txtLink", "PeersGot", "none")
+LUA
+
+@Script PeersGot
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+Vml("ClearItems", "lstPeers")
+if got:sub(1, 5) == "ERROR" then return Gmen.Hint("The service could not be asked (" .. Gmen.Trim(got:sub(6)) .. ").") end
+local n = 0
+for each in (got .. "\n"):gmatch("(.-)\r?\n") do
+  local one = Gmen.Trim(each)
+  if one ~= "" and one ~= "none" then Vml("AddItem", "lstPeers", one); n = n + 1 end
+end
+if n == 0 then Vml("AddItem", "lstPeers", "(none linked yet)") end
+if not Gmen.pairSaid then
+  Gmen.Hint(n == 0 and "No computers linked yet. Show a code here, or type one from gmen on the other computer."
+            or (n .. (n == 1 and " computer linked." or " computers linked.")))
+end
+Gmen.pairSaid = nil
+LUA
+
+@Script PairCode
+Interpreter=lua
+<<LUA
+if Gmen.SELF == "" then return Gmen.Hint("Linking computers needs gmen as installed.") end
+Vml("SetProperty", "txtLink", "Text", "")
+Gmen.Hint("Asking for a code...")
+Vml("RunProcess", Gmen.SELF .. " --agent --peer code", "txtLink", "PairCodeGot", "none")
+LUA
+
+@Script PairCodeGot
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+got = got:match("([^\r\n]+)%s*$") or ""
+if got == "" or got:sub(1, 5) == "ERROR" then return Gmen.Hint("No code (" .. (got ~= "" and Gmen.Trim(got:sub(6)) or "the service did not answer") .. ").") end
+Vml("ClearItems", "lstPeers")
+Vml("AddItem", "lstPeers", "Code:    " .. got)
+Vml("AddItem", "lstPeers", "Type it into gmen on the other computer (My computers…).")
+Vml("AddItem", "lstPeers", "It works once, within ten minutes.")
+Gmen.Hint("Code:  " .. got .. "   Type it into gmen on the other computer, within ten minutes.")
+LUA
+
+@Script PairJoin
+Interpreter=lua
+<<LUA
+if Gmen.SELF == "" then return Gmen.Hint("Linking computers needs gmen as installed.") end
+local code = (Gmen.Trim(Vml("GetProperty", "txtPair", "Text") or "")):gsub("[^%w%-]", "")
+if #code < 8 then return Gmen.Hint("Type the code the other computer is showing (like ABCD-2345) in the box first.") end
+Vml("SetProperty", "txtLink", "Text", "")
+Gmen.Hint("Linking...")
+Vml("RunProcess", Gmen.SELF .. " --agent --peer join " .. code, "txtLink", "PairJoined", "none")
+LUA
+
+@Script PairJoined
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+got = got:match("([^\r\n]+)%s*$") or ""
+if got ~= "linked" then return Gmen.Hint("Not linked (" .. (got ~= "" and Gmen.Trim((got:gsub("^ERROR", ""))) or "the service did not answer") .. ").") end
+Vml("SetProperty", "txtPair", "Text", "")
+Gmen.Note("linked to another of your computers")
+Gmen.pairSaid = true
+Gmen.Hint("Linked. Each computer still decides for itself, with its tick box, whether the other may start things on it.")
+Vml("RunScript", "PeerList")
+LUA
+
+@Script PairOff
+Interpreter=lua
+<<LUA
+if Gmen.SELF == "" then return end
+local yes = Vml("ConfirmDialog", "Unlink this computer from all the others?\n\nNone of them will be able to start anything here, " ..
+  "and this one will not be able to start anything on them, until they are linked again with a new code.", "gmen")
+if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+Vml("SetProperty", "txtLink", "Text", "")
+Vml("RunProcess", Gmen.SELF .. " --agent --peer off", "txtLink", "PairOffDone", "none")
+LUA
+
+@Script PairOffDone
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+if not got:find("unlinked", 1, true) then return Gmen.Hint("Not unlinked: the service could not be reached.") end
+Gmen.Note("unlinked from your other computers")
+Gmen.pairSaid = true
+Gmen.Hint("Unlinked from every other computer.")
+Vml("RunScript", "PeerList")
+LUA
+
+@Script FamSwitch
+Interpreter=lua
+<<LUA
+local on = (Vml("GetProperty", "chkFamily", "IsChecked") or "") == "true"
+if Gmen.SELF == "" then
+  Vml("SetProperty", "chkFamily", "IsChecked", "false")
+  return Gmen.Hint("This needs gmen as installed.")
+end
+if not on then
+  Vml("SetSetting", "gmen.family", "off")
+  Gmen.FamWrite()
+  Vml("RunProcess", Gmen.SELF .. " --agent --set family off", "", "", "none")
+  if Vml("GetSetting", "gmen.assistant") ~= "on" then Gmen.AsstStop() end
+  Gmen.Note("your other computers: switched off, by you")
+  return Gmen.Hint("Off: your other computers can start nothing here.")
+end
+Vml("SetProperty", "chkFamily", "IsChecked", "false")          -- (not on until it really is)
+local yes = Vml("ConfirmDialog", "Let your linked computers start things here?\n\n" ..
+  "While this is on, a computer you have linked with a code can:\n" ..
+  "   •  start any item on your menu, by its name\n\n" ..
+  "It cannot send a command of its own, see your files, or reach the shell, and an item that starts several " ..
+  "(a set) or lists every program is left out. What it starts runs as you, and is listed on the Assistants page as it happens.\n\n" ..
+  "Link only computers that are yours. Untick this, or exit gmen, and they can start nothing.", "gmen")
+if yes ~= true and yes ~= "true" and yes ~= "True" then return end
+Vml("SetSetting", "gmen.family", "on")
+Gmen.FamWrite()
+-- (said to the answering part before it starts: and whether an assistant may ask too, so that switching this on never
+-- wakes a link that was switched off)
+Vml("SetProperty", "txtLink", "Text", "")
+Vml("RunProcess", Gmen.SELF .. " --agent --set family on assistant " .. (Vml("GetSetting", "gmen.assistant") == "on" and "on" or "off"),
+    "txtLink", "FamGo", "none")
+LUA
+
+@Script FamGo
+Interpreter=lua
+<<LUA
+local got = Vml("GetProperty", "txtLink", "Text") or ""
+Vml("SetProperty", "txtLink", "Text", "")
+if not got:find("family: on", 1, true) or not Gmen.AsstStart() then
+  Vml("SetSetting", "gmen.family", "off")
+  Gmen.FamWrite()
+  return Gmen.Hint("Not switched on: gmen could not start that part of itself.")
+end
+Vml("SetProperty", "chkFamily", "IsChecked", "true")
+Gmen.Note("your other computers may start what is on your menu: switched on, by you")
+Gmen.Hint("On. A computer you have linked can now start the items on this menu.")
+LUA
+
+@Script PeerSaid
+Interpreter=lua
+<<LUA
+local got = Gmen.Trim(Vml("GetProperty", "txtLink", "Text") or "")
+Vml("SetProperty", "txtLink", "Text", "")
+got = got:match("([^\r\n]+)%s*$") or ""
+if got == "" then return Gmen.Hint("The other computer did not answer.") end
+Gmen.Hint((got:gsub("^ERROR%s*", "Not started: ")))
 LUA
 
 @Script AsstConsole
