@@ -199,6 +199,12 @@ class _X11:
     def title(self, win):
         return _out("xdotool", "getwindowname", str(int(win, 16))).strip()
 
+    def rect(self, win):
+        return _where(win)
+
+    def fill(self, win):
+        _out("wmctrl", "-ir", win, "-b", "add,maximized_vert,maximized_horz")
+
     def close(self, win):
         _out("wmctrl", "-ic", win)                            # (asked to close, as its own X would)
         return True
@@ -256,6 +262,14 @@ class _Gnome:
 
     def title(self, win):
         return str((getattr(self, "all", {}).get(win) or {}).get("title") or "")
+
+    def rect(self, win):
+        """Where it is, filling the screen or not (None: put away)."""
+        w = getattr(self, "all", {}).get(win)
+        return [int(w["x"]), int(w["y"]), int(w["w"]), int(w["h"])] if w and not w.get("min") else None
+
+    def fill(self, win):
+        self.ask("Maximize", str(int(win)))                   # (an add-on from before it could: it stays the screen's size)
 
     def close(self, win):
         got = self.ask("Close", str(int(win)))                # (None: an add-on from before it could, until the next login)
@@ -386,6 +400,16 @@ class _Win:
 
     def close(self, win):
         return bool(self.u.PostMessageW(int(win), 0x0010, 0, 0))   # WM_CLOSE: asked to close, as its own X would
+
+    def rect(self, win):
+        h = int(win)
+        if self.u.IsIconic(h):
+            return None
+        r = self.wt.RECT()
+        return [r.left, r.top, r.right - r.left, r.bottom - r.top] if self.u.GetWindowRect(h, self.c.byref(r)) else None
+
+    def fill(self, win):
+        self.u.ShowWindow(int(win), 3)                        # SW_MAXIMIZE, on the screen it is on
 
     def path(self, win):
         """The program's file, whole ("" if Windows will not say)."""
@@ -580,9 +604,12 @@ def capture(name):
             if not desk.kind(win).startswith("gmen") and "gmen" not in title.lower()[:5]:
                 unknown.append(title[:30])
             continue
-        if at is None:                                         # (filling the screen, or put away: not placed)
-            skipped += 1
-            continue
+        if at is None:                                         # (filling its screen: kept as that. Put away: left out)
+            whole = getattr(desk, "rect", lambda w: None)(win) if getattr(desk, "big", lambda w: False)(win) else None
+            if not whole:
+                skipped += 1
+                continue
+            at = list(whole) + ["max"]
         label, cmd, vml = prog
         label = " ".join(re.sub(r"[|;>=,]", " ", label).split())[:40] or "Program"
         # one the menu already has, that keeps its own place: named as it is
@@ -604,7 +631,7 @@ def capture(name):
         slots.setdefault(label, []).append(at)
         members.append(f"{name} > {label}")
     if not members:
-        return "ERROR nothing to save: no window here that gmen can start again" + (f" ({skipped} filling the screen)" if skipped else "")
+        return "ERROR nothing to save: no window here that gmen can start again" + (f" ({skipped} minimised)" if skipped else "")
     # the menu: this desktop's old lines out, the new ones in at the end
     try:
         old = MENU.read_text(encoding="utf-8").splitlines()
@@ -629,7 +656,7 @@ def capture(name):
     _places(put)
     said = f"saved {name}: {len(members)} window" + ("" if len(members) == 1 else "s")
     if skipped:
-        said += f"; {skipped} filling the screen left out"
+        said += f"; {skipped} put away (minimised) left out"
     if unknown:
         said += "; not recognised: " + ", ".join(unknown[:3])
     return said
@@ -733,8 +760,8 @@ def place(key, command):
             big = not at and getattr(desk, "big", lambda w: False)(win)
             if not at and not big:
                 continue
-            slots = [s for s in _places().get(key, []) if isinstance(s, list) and len(s) == 4]
-            others = [desk.where(w) for w in now if w != win]
+            slots = [s for s in _places().get(key, []) if isinstance(s, list) and len(s) in (4, 5)]
+            others = [(desk.rect(w) if hasattr(desk, "rect") else desk.where(w)) for w in now if w != win]
             # (each open window holds one place only, the nearest: stacked places are closer together than NEAR, and
             # a window in one of them must not also count as being in the next)
             held = set()
@@ -751,7 +778,7 @@ def place(key, command):
                 want = list(slots[free])
             else:
                 if slots:                                     # every place it has had is taken: beside the last, or stacked
-                    lx, ly, lw, lh = slots[-1]
+                    lx, ly, lw, lh = slots[-1][:4]
                     aw, ah = (at[2], at[3]) if at else (lw, lh)
                     spot, scr = None, desk.room(lx + lw // 2, ly + 12)
                     if os.environ.get("GMEN_NEW") != "stack" and scr:
@@ -767,16 +794,30 @@ def place(key, command):
                     want = [spot[0], spot[1], aw, ah]
                 if len(slots) < SLOTS:
                     free = len(slots)
+            full = bool(want) and len(want) == 5            # (a place that fills its screen: put on it, then made to)
             if want:
-                desk.put(win, *want)
+                desk.put(win, *want[:4])
+                if full:
+                    time.sleep(0.4)
+                    desk.fill(win)
                 desk.look()
                 at = desk.where(win) or at
-            mine[win] = {"slot": free, "at": at, "still": 0, "want": want, "tries": 0}
+            mine[win] = {"slot": free, "at": at, "still": 0, "want": want[:4] if want else None, "tries": 0, "max": full}
         for win in list(mine):
             if win not in now:                                # closed: its place stays in the history
                 del mine[win]
                 continue
             m, at = mine[win], desk.where(win)
+            if m.get("max"):                                  # (to fill its screen, as kept: asked again if the desktop
+                if m["want"] and m["tries"] < 3 and not getattr(desk, "big", lambda w: False)(win) and (   # put it back)
+                        not at or abs(at[0] - m["want"][0]) > 4 or abs(at[1] - m["want"][1]) > 4 or abs(at[2] - m["want"][2]) > 8):
+                    m["tries"] += 1
+                    desk.put(win, *m["want"])
+                    time.sleep(0.4)
+                    desk.fill(win)
+                else:
+                    m["want"] = None
+                continue
             if not at:
                 if m["want"] and m["tries"] < 3:              # (still filling the screen: asked again)
                     m["tries"] += 1
@@ -793,7 +834,7 @@ def place(key, command):
             m["at"] = at
             if m["still"] == 1:                               # (it has stopped where it is: kept)
                 def put(all_, slot=m["slot"], at=at):
-                    slots = [s for s in all_.get(key, []) if isinstance(s, list) and len(s) == 4]
+                    slots = [s for s in all_.get(key, []) if isinstance(s, list) and len(s) in (4, 5)]
                     while len(slots) <= slot:
                         slots.append(at)
                     slots[slot] = at

@@ -9,6 +9,7 @@
 //                          left (a minus number) is never mistaken for an option by the tool that calls this
 //     Activate(id)         bring it to the front
 //     Close(id)            ask it to close, as its own X would (version 2)
+//     Maximize(id)         make it fill the screen it is on (version 3)
 //     Version()
 // Nothing else: no settings, nothing drawn, nothing kept, nothing done unless asked. Every call is wrapped so that a
 // mistake here answers "no" and is never the desktop's problem.
@@ -25,6 +26,7 @@ const IFACE = `
     <method name="Place"><arg type="s" direction="in"/><arg type="b" direction="out"/></method>
     <method name="Activate"><arg type="u" direction="in"/><arg type="b" direction="out"/></method>
     <method name="Close"><arg type="u" direction="in"/><arg type="b" direction="out"/></method>
+    <method name="Maximize"><arg type="u" direction="in"/><arg type="b" direction="out"/></method>
     <method name="Version"><arg type="s" direction="out"/></method>
   </interface>
 </node>`;
@@ -144,7 +146,24 @@ export default class GmenPlaces extends Extension {
         }
     }
 
+    // (made to fill the screen it is on)
+    Maximize(id) {
+        try {
+            const win = this._find(id);
+            if (!win)
+                return false;
+            try {
+                win.maximize(Meta.MaximizeFlags.BOTH);
+            } catch (e) {
+                win.maximize();                       // (newer desktops: no argument)
+            }
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
     Version() {
-        return '2';
+        return '3';
     }
 }
