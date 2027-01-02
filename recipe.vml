@@ -9,6 +9,16 @@ Kind=script
 Run=tools/build-local.sh {install}
 Results=~/.cache/vml-build
 
+# The same build made inside an Ubuntu 22.04 machine (a No-Stick library VHD run with no window), so the result
+# runs on older systems too: Ubuntu 22.04+, Debian 12+, Mint 21+. The plain Linux card above makes one that
+# needs this PC's glibc or newer. The card fails if the result asks for anything newer than glibc 2.35.
+@Build LinuxOld
+Text=Linux, old base (22.04)
+Machine=here
+Kind=script
+Run=tools/build-old-base.sh {install}
+Results=~/.cache/vml-build-2204
+
 @Build Windows
 Machine=a8
 Kind=script

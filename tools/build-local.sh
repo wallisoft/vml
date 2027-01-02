@@ -23,7 +23,7 @@ done
 
 if [ ! -x "$VENV/bin/python" ]; then
     echo "==> Making the build venv (first time only)"
-    python3 -m venv "$VENV"
+    "${VML_BUILD_PYTHON:-python3}" -m venv "$VENV"     # VML_BUILD_PYTHON: a newer Python than the system's (tools/build-old-base.sh)
 fi
 "$VENV/bin/python" -m pip install -q --upgrade pip
 "$VENV/bin/python" -m pip install -q -r packaging/build-requirements.txt paramiko mfusepy python-xlib
